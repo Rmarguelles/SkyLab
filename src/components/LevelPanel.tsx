@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Confetti } from './Confetti'
 import type { Quiz } from '../learn/levels'
 import type { UnitSystem, WindUnit } from '../ui/format'
 
@@ -70,7 +71,8 @@ export function LevelPanel({ level, index, total, goalsDone, units, windUnit = '
               <li key={g.id} className="flex gap-2.5 text-[13.5px] leading-snug">
                 <span
                   aria-hidden="true"
-                  className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[12px] font-bold ${done ? 'border-emerald-400 bg-emerald-500 text-ink-950' : current ? 'border-sky-300 text-sky-200' : 'border-slate-500 text-slate-400'}`}
+                  key={done ? 'done' : 'todo'}
+                  className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[12px] font-bold ${done ? 'anim-pop ' : ''}${done ? 'border-emerald-400 bg-emerald-500 text-ink-950' : current ? 'border-sky-300 text-sky-200' : 'border-slate-500 text-slate-400'}`}
                 >
                   {done ? '✓' : i + 1}
                 </span>
@@ -105,9 +107,10 @@ export function LevelPanel({ level, index, total, goalsDone, units, windUnit = '
       </section>
 
       {complete && (
-        <section className="space-y-3 rounded-lg border border-emerald-400/60 bg-emerald-500/10 p-3">
+        <section className="anim-rise space-y-3 rounded-lg border border-emerald-400/60 bg-emerald-500/10 p-3">
+          <Confetti />
           <div>
-            <h3 className="text-[15px] font-bold text-emerald-200">Level complete</h3>
+            <h3 className="text-[16px] font-bold text-emerald-200">★ Level complete</h3>
             <p className="mt-1 text-[13.5px] leading-relaxed text-slate-100">{level.debrief}</p>
           </div>
           <div className="rounded-md bg-ink-900/70 p-2.5">

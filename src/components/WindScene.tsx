@@ -19,8 +19,10 @@ const W = 800
 const H = 450
 const rad = (deg: number): number => (deg * Math.PI) / 180
 
-function Arrow({ x1, y1, x2, y2, color, width = 4, dashed = false, head = 11 }: {
+function Arrow({ x1, y1, x2, y2, color, width = 4, dashed = false, head = 11, flow = false }: {
   x1: number; y1: number; x2: number; y2: number; color: string; width?: number; dashed?: boolean; head?: number
+  /** Animate dashes moving along the arrow to show air flowing. */
+  flow?: boolean
 }) {
   const dx = x2 - x1
   const dy = y2 - y1
@@ -35,6 +37,7 @@ function Arrow({ x1, y1, x2, y2, color, width = 4, dashed = false, head = 11 }: 
     <g>
       <line x1={x1} y1={y1} x2={bx} y2={by} stroke="rgba(6,12,30,0.75)" strokeWidth={width + 3} strokeLinecap="round" />
       <line x1={x1} y1={y1} x2={bx} y2={by} stroke={color} strokeWidth={width} strokeLinecap="round" strokeDasharray={dashed ? '7 6' : undefined} />
+      {flow && <line className="anim-flow" x1={x1} y1={y1} x2={bx} y2={by} stroke="rgba(255,255,255,0.85)" strokeWidth={Math.max(1.5, width * 0.4)} strokeLinecap="round" />}
       <polygon points={pts} fill={color} stroke="rgba(6,12,30,0.75)" strokeWidth={1} />
     </g>
   )
@@ -54,9 +57,11 @@ function Label({ x, y, children, anchor = 'start', size = 14, color = '#fff', we
 function Boat({ x, y, scale = 1 }: { x: number; y: number; scale?: number }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${scale})`}>
-      <path d="M0,-34 L14,-4 L0,-4 Z" fill="#f8fafc" />
-      <path d="M-2,-28 L-12,-4 L-2,-4 Z" fill="#e2e8f0" />
-      <path d="M-18,0 L20,0 L14,8 L-12,8 Z" fill="#1e293b" stroke="#f8fafc" strokeWidth={1} />
+      <g className="anim-bob">
+        <path d="M0,-34 L14,-4 L0,-4 Z" fill="#ffffff" stroke="#27456f" strokeWidth={1.5} strokeLinejoin="round" />
+        <path d="M-2,-28 L-12,-4 L-2,-4 Z" fill="#ffd166" stroke="#27456f" strokeWidth={1.5} strokeLinejoin="round" />
+        <path d="M-18,0 L20,0 L14,8 L-12,8 Z" fill="#ef476f" stroke="#27456f" strokeWidth={1.5} strokeLinejoin="round" />
+      </g>
     </g>
   )
 }
@@ -71,13 +76,17 @@ function Cumulus({ x, y, w, h, shade = 0.15 }: { x: number; y: number; w: number
   const tone = (k: number): string => `rgb(${Math.round(255 - 107 * k)},${Math.round(255 - 92 * k)},${Math.round(255 - 71 * k)})`
   const body = tone(shade * 0.55)
   return (
-    <g>
-      <clipPath id={id}><rect x={x - w} y={y - h * 1.6} width={w * 2} height={h * 1.6} /></clipPath>
+    <g className="anim-float" style={{ animationDelay: `${-((x * 7) % 5)}s` }}>
+      <clipPath id={id}><rect x={x - w} y={y - h * 1.6} width={w * 2} height={h * 1.6 + 1.5} /></clipPath>
       <g clipPath={`url(#${id})`}>
+        {blobs.map(([bx, by, br], i) => (
+          <ellipse key={`o${i}`} cx={x + bx * w} cy={y - by * h} rx={br * w + 2.5} ry={Math.max(br * h, br * w * 0.6) + 2.5} fill="#27456f" />
+        ))}
+        <rect x={x - w * 0.5 - 2.5} y={y - h * 0.3} width={w + 5} height={h * 0.3 + 1.5} fill="#27456f" />
         {blobs.map(([bx, by, br], i) => (
           <ellipse key={i} cx={x + bx * w} cy={y - by * h} rx={br * w} ry={Math.max(br * h, br * w * 0.6)} fill={body} />
         ))}
-        <rect x={x - w * 0.5} y={y - h * 0.3} width={w} height={h * 0.3} fill={body} />
+        <rect x={x - w * 0.5} y={y - h * 0.3} width={w} height={h * 0.3 - 1} fill={body} />
         <ellipse cx={x} cy={y} rx={w * 0.56} ry={Math.max(4, h * 0.12)} fill={tone(Math.min(1, shade * 1.5))} />
       </g>
     </g>
@@ -89,7 +98,7 @@ function Sea({ y, from = 0, to = W }: { y: number; from?: number; to?: number })
     <g>
       <rect x={from} y={y} width={to - from} height={H - y} fill="url(#sea)" />
       {[10, 24, 38].map((dy) => (
-        <path key={dy} d={`M${from},${y + dy} ${Array.from({ length: Math.ceil((to - from) / 40) }, () => "q10,-4 20,0 t20,0").join(' ')}`} fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth={1} />
+        <path key={dy} className="anim-waves" style={{ animationDuration: `${5 + dy * 0.12}s` }} d={`M${from - 40},${y + dy} ${Array.from({ length: Math.ceil((to - from) / 40) + 1 }, () => "q10,-4 20,0 t20,0").join(' ')}`} fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth={1} />
       ))}
     </g>
   )
@@ -154,7 +163,7 @@ function PressureMap({ result, windUnit }: Omit<Props, 'scene'>) {
           <text x={hx} y={hy + 8} textAnchor="middle" fontSize={24} fontWeight={800} fill="#fff">H</text>
           <Arrow x1={cx} y1={cy} x2={fx} y2={fy} color="#f1f5f9" width={2.5} dashed head={9} />
           <Arrow x1={cx} y1={cy} x2={ax} y2={ay} color="#60a5fa" width={4} />
-          <Arrow x1={cx} y1={cy} x2={sx} y2={sy} color="#fb923c" width={6} head={14} />
+          <Arrow x1={cx} y1={cy} x2={sx} y2={sy} color="#fb923c" width={6} head={14} flow />
         </>
       ) : (
         <Label x={cx} y={cy - 60} anchor="middle" size={18}>Same pressure everywhere: no wind</Label>
@@ -202,12 +211,37 @@ function BreezeView({ result, units, windUnit }: Omit<Props, 'scene'>) {
     <>
       <rect width={W} height={H} fill={night ? 'url(#night)' : 'url(#day)'} />
       {night ? (
-        <g><circle cx={120} cy={70} r={22} fill="#f1f5f9" /><circle cx={130} cy={64} r={20} fill="#0b1530" /></g>
+        <g>
+          {[[60, 40], [230, 60], [330, 110], [470, 50], [560, 130], [700, 90], [760, 40], [420, 150], [180, 140]].map(([sx, sy], i) => (
+            <circle key={i} className="anim-twinkle" style={{ animationDelay: `${-i * 0.37}s` }} cx={sx} cy={sy} r={1.6} fill="#fff" />
+          ))}
+          <circle cx={120} cy={70} r={22} fill="#fef9c3" stroke="#27456f" strokeWidth={1.5} /><circle cx={131} cy={63} r={19} fill="#0b1530" />
+        </g>
       ) : (
-        <g><circle cx={680} cy={66} r={26} fill="#fde047" /><circle cx={680} cy={66} r={38} fill="rgba(253,224,71,0.25)" /></g>
+        <g>
+          <circle cx={680} cy={66} r={44} fill="rgba(253,224,71,0.25)" />
+          <g className="anim-spin" style={{ transformOrigin: '680px 66px' }}>
+            {Array.from({ length: 10 }, (_, i) => {
+              const a = (i / 10) * Math.PI * 2
+              return <line key={i} x1={680 + Math.cos(a) * 32} y1={66 + Math.sin(a) * 32} x2={680 + Math.cos(a) * 42} y2={66 + Math.sin(a) * 42} stroke="#fde047" strokeWidth={4} strokeLinecap="round" />
+            })}
+          </g>
+          <circle cx={680} cy={66} r={26} fill="#ffe066" stroke="#f59e0b" strokeWidth={2.5} />
+        </g>
       )}
       <Sea y={groundY} to={coast + 20} />
       <path d={`M${coast - 14},${H} L${coast - 14},${groundY + 10} Q${coast + 10},${groundY - 6} ${coast + 40},${groundY - 5} L${W},${groundY - 5} L${W},${H} Z`} fill="url(#land)" />
+      {[[690, 46], [742, 34]].map(([px, ph], i) => (
+        <g key={i} className="anim-sway" style={{ transformOrigin: `${px}px ${groundY - 5}px`, animationDelay: `${-i * 1.3}s` }}>
+          <path d={`M${px},${groundY - 5} q2,${-ph * 0.5} 6,${-ph}`} fill="none" stroke="#6b4a2b" strokeWidth={5} strokeLinecap="round" />
+          {[-150, -115, -80, -45, -15].map((deg) => {
+            const a = (deg * Math.PI) / 180
+            const tx = px + 6
+            const ty = groundY - 5 - ph
+            return <path key={deg} d={`M${tx},${ty} Q${tx + Math.cos(a) * 16},${ty + Math.sin(a) * 16 - 4} ${tx + Math.cos(a) * 28},${ty + Math.sin(a) * 14 + 5}`} fill="none" stroke="#2f7d3b" strokeWidth={4} strokeLinecap="round" />
+          })}
+        </g>
+      ))}
       <Boat x={250} y={groundY + 4} />
       <Label x={200} y={H - 16} anchor="middle" size={15}>Gulf {fmtTemp(s.seaTempC, units, 0)}</Label>
       <Label x={610} y={H - 16} anchor="middle" size={15}>Land {fmtTemp(s.landTempC, units, 0)}</Label>
@@ -225,17 +259,17 @@ function BreezeView({ result, units, windUnit }: Omit<Props, 'scene'>) {
           {/* Circulation loop: surface flow toward the warm side, up, back aloft, down. */}
           {sea ? (
             <>
-              <Arrow x1={coast - surfLen / 2 - 30} y1={groundY - 24} x2={coast + surfLen / 2 + 30} y2={groundY - 24} color="#fb923c" width={7} head={15} />
-              <Arrow x1={620} y1={groundY - 44} x2={620} y2={topY + 16} color={loop} width={3} />
-              <Arrow x1={590} y1={topY} x2={220} y2={topY} color={loop} width={3} />
-              <Arrow x1={190} y1={topY + 16} x2={190} y2={groundY - 44} color={loop} width={3} />
+              <Arrow x1={coast - surfLen / 2 - 30} y1={groundY - 24} x2={coast + surfLen / 2 + 30} y2={groundY - 24} color="#fb923c" width={7} head={15} flow />
+              <Arrow x1={620} y1={groundY - 44} x2={620} y2={topY + 16} color={loop} width={3} flow />
+              <Arrow x1={590} y1={topY} x2={220} y2={topY} color={loop} width={3} flow />
+              <Arrow x1={190} y1={topY + 16} x2={190} y2={groundY - 44} color={loop} width={3} flow />
             </>
           ) : (
             <>
-              <Arrow x1={coast + surfLen / 2 + 30} y1={groundY - 24} x2={coast - surfLen / 2 - 30} y2={groundY - 24} color="#fb923c" width={7} head={15} />
-              <Arrow x1={190} y1={groundY - 44} x2={190} y2={topY + 16} color={loop} width={3} />
-              <Arrow x1={220} y1={topY} x2={590} y2={topY} color={loop} width={3} />
-              <Arrow x1={620} y1={topY + 16} x2={620} y2={groundY - 44} color={loop} width={3} />
+              <Arrow x1={coast + surfLen / 2 + 30} y1={groundY - 24} x2={coast - surfLen / 2 - 30} y2={groundY - 24} color="#fb923c" width={7} head={15} flow />
+              <Arrow x1={190} y1={groundY - 44} x2={190} y2={topY + 16} color={loop} width={3} flow />
+              <Arrow x1={220} y1={topY} x2={590} y2={topY} color={loop} width={3} flow />
+              <Arrow x1={620} y1={topY + 16} x2={620} y2={groundY - 44} color={loop} width={3} flow />
             </>
           )}
           <Label x={sea ? 632 : 202} y={(groundY + topY) / 2} size={12.5} weight={500}>warm air rises</Label>
@@ -295,7 +329,7 @@ function FrontView({ result, units, windUnit }: Omit<Props, 'scene'>) {
       <Cumulus x={xf + 74} y={seaY - 60} w={46} h={92} shade={0.4} />
       <Cumulus x={xf - 46} y={seaY - 96} w={44} h={70} shade={0.4} />
       {Array.from({ length: 9 }, (_, i) => (
-        <line key={i} x1={xf - 30 + i * 12} y1={seaY - 50} x2={xf - 40 + i * 12} y2={seaY - 4} stroke="rgba(226,232,240,0.7)" strokeWidth={1.5} />
+        <line key={i} x1={xf - 30 + i * 12} y1={seaY - 50} x2={xf - 40 + i * 12} y2={seaY - 4} stroke="rgba(226,232,240,0.8)" strokeWidth={1.5} className="anim-rain" />
       ))}
       {/* Fair-weather cumulus behind */}
       <Cumulus x={xf - 240} y={seaY - 150} w={34} h={16} />
@@ -358,7 +392,7 @@ function OutflowView({ scene, result, units, windUnit }: Props) {
           <Cumulus x={stormX} y={groundY - 100} w={96} h={70} shade={0.6} />
           <ellipse cx={stormX + 2} cy={groundY - 104} rx={92} ry={11} fill="#475569" />
           {Array.from({ length: 14 }, (_, i) => (
-            <line key={i} x1={stormX - 62 + i * 10} y1={groundY - 96} x2={stormX - 74 + i * 10} y2={groundY - 2} stroke="rgba(226,232,240,0.75)" strokeWidth={1.5} />
+            <line key={i} x1={stormX - 62 + i * 10} y1={groundY - 96} x2={stormX - 74 + i * 10} y2={groundY - 2} stroke="rgba(226,232,240,0.85)" strokeWidth={1.5} className="anim-rain" />
           ))}
           <Label x={stormX} y={groundY - 124} anchor="middle" size={12.5} weight={500}>rain and downdraft</Label>
         </g>
@@ -375,7 +409,7 @@ function OutflowView({ scene, result, units, windUnit }: Props) {
             d={`M${stormX + 60},${groundY} L${stormX + 60},${groundY - 30} L${frontX + 46},${groundY - 30} Q${frontX + 30},${groundY - 58} ${frontX + 12},${groundY - 46} Q${frontX - 8},${groundY - 30} ${frontX},${groundY} Z`}
             fill="url(#cold)" stroke="#bfdbfe" strokeWidth={2}
           />
-          <Arrow x1={frontX + 110} y1={groundY - 14} x2={frontX + 22} y2={groundY - 14} color="#fb923c" width={6} head={14} />
+          <Arrow x1={frontX + 110} y1={groundY - 14} x2={frontX + 22} y2={groundY - 14} color="#fb923c" width={6} head={14} flow />
           <Label x={frontX + 20} y={groundY - 68} anchor="middle" size={14}>gust front {fmtWindSpeed(o.speedKt, windUnit)}</Label>
         </g>
       )}

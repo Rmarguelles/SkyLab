@@ -75,6 +75,11 @@ const rand = mulberry32(20240607)
 const PUFFS = Array.from({ length: 900 }, () => ({ x: rand() * 2 - 1, r: rand(), phase: rand() * Math.PI * 2 }))
 const DROPS = Array.from({ length: 28 }, () => ({ a: rand() * Math.PI * 2, d: Math.sqrt(rand()), s: 0.4 + rand() }))
 
+const STARS = Array.from({ length: 70 }, () => ({ x: rand(), z: 10500 + rand() * 19500, phase: rand() * Math.PI * 2, size: 0.6 + rand() * 1.1 }))
+const OUTLINE = '#27456f'
+
+interface Spark { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number }
+
 const TOWER_TYPES: CloudType[] = ['cumulus', 'towering-cumulus', 'cumulonimbus']
 
 interface Smooth {
@@ -128,6 +133,11 @@ export function AtmosphereCanvas(props: Props) {
       anvil: 0,
     }
     let zMaxSmooth = latest.current.expanded ? 30000 : 16000
+    // Purely decorative animation state (never feeds back into the model).
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    const sparks: Spark[] = []
+    let lastZ = latest.current.parcelZM
+    let stretch = 0
     let raf = 0
     let last = performance.now()
 
@@ -200,6 +210,49 @@ export function AtmosphereCanvas(props: Props) {
       ctx.fillStyle = sky
       ctx.fillRect(padL, padT, plotW, groundY - padT)
 
+      // Stars where the sky is thin and dark (decoration).
+      for (const st of STARS) {
+        if (st.z > zMax) continue
+        const depth = Math.min(1, (st.z - 10000) / 7000)
+        const twinkle = calm ? 0.8 : 0.55 + 0.45 * Math.sin(t * 2.2 + st.phase)
+        ctx.fillStyle = `rgba(255,255,255,${0.85 * depth * twinkle})`
+        ctx.beginPath()
+        ctx.arc(padL + 12 + st.x * (plotW - 24), yOf(st.z), st.size, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      // A stylised sun with slowly turning rays (decoration).
+      {
+        const sx = padL + plotW * 0.4
+        const sy = yOf(zMax * 0.64)
+        const sr = narrow ? 11 : 15
+        const halo = ctx.createRadialGradient(sx, sy, sr * 0.6, sx, sy, sr * 3.2)
+        halo.addColorStop(0, 'rgba(255,236,150,0.55)')
+        halo.addColorStop(1, 'rgba(255,236,150,0)')
+        ctx.fillStyle = halo
+        ctx.beginPath()
+        ctx.arc(sx, sy, sr * 3.2, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.strokeStyle = 'rgba(255,226,120,0.9)'
+        ctx.lineWidth = 2.5
+        ctx.lineCap = 'round'
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2 + (calm ? 0 : t * 0.25)
+          const pulse = calm ? 0 : Math.sin(t * 2 + i) * 1.5
+          ctx.beginPath()
+          ctx.moveTo(sx + Math.cos(a) * (sr + 5), sy + Math.sin(a) * (sr + 5))
+          ctx.lineTo(sx + Math.cos(a) * (sr + 11 + pulse), sy + Math.sin(a) * (sr + 11 + pulse))
+          ctx.stroke()
+        }
+        ctx.lineCap = 'butt'
+        ctx.fillStyle = '#ffe066'
+        ctx.strokeStyle = '#f59e0b'
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.stroke()
+      }
+
       // ---------- Environment temperature strip (left edge) ----------
       const stripW = 7
       const strip = ctx.createLinearGradient(0, groundY, 0, padT)
@@ -245,30 +298,43 @@ export function AtmosphereCanvas(props: Props) {
         ctx.fillRect(padL + stripW, y0, plotW - stripW, Math.max(2, y1 - y0))
       }
 
-      // ---------- Ground: Gulf and land ----------
+      // ---------- Ground: Gulf and land (decoration, except the heat shimmer) ----------
       const coastX = padL + plotW * 0.5
       const sea = ctx.createLinearGradient(0, groundY, 0, height)
-      sea.addColorStop(0, '#1583a8')
+      sea.addColorStop(0, '#1c9cc4')
       sea.addColorStop(1, '#0a3a5c')
       ctx.fillStyle = sea
       ctx.fillRect(padL, groundY, plotW, groundH)
-      ctx.strokeStyle = 'rgba(255,255,255,0.35)'
-      ctx.lineWidth = 1
+      // Layered rolling swell.
+      const swell = (row: number, x: number): number =>
+        Math.sin(x * 0.055 + t * (1.4 - row * 0.25) + row * 1.7) * (2.2 - row * 0.4) + Math.sin(x * 0.13 - t * 0.9 + row) * 0.8
+      const waveColors = ['#2bb3d6', '#1787ad', '#0f6388']
       for (let row = 0; row < 3; row++) {
+        const yy = groundY + 3 + row * 11
+        ctx.fillStyle = waveColors[row]
         ctx.beginPath()
-        const yy = groundY + 6 + row * 9
-        for (let x = padL; x <= coastX; x += 4) {
-          const yw = yy + Math.sin(x * 0.09 + t * (1.2 + row * 0.3) + row) * 1.3
+        ctx.moveTo(padL, height)
+        for (let x = padL; x <= coastX + 6; x += 4) ctx.lineTo(x, yy + (calm ? 0 : swell(row, x)))
+        ctx.lineTo(coastX + 6, height)
+        ctx.closePath()
+        ctx.fill()
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)'
+        ctx.lineWidth = 1.25
+        ctx.beginPath()
+        for (let x = padL; x <= coastX + 6; x += 4) {
+          const yw = yy + (calm ? 0 : swell(row, x))
           if (x === padL) ctx.moveTo(x, yw)
           else ctx.lineTo(x, yw)
         }
         ctx.stroke()
       }
       const land = ctx.createLinearGradient(0, groundY - 5, 0, height)
-      land.addColorStop(0, '#6f9a52')
-      land.addColorStop(0.25, '#c9b27c')
-      land.addColorStop(1, '#8a744a')
+      land.addColorStop(0, '#7fb35a')
+      land.addColorStop(0.22, '#e3c98a')
+      land.addColorStop(1, '#a3844e')
       ctx.fillStyle = land
+      ctx.strokeStyle = OUTLINE
+      ctx.lineWidth = 2
       ctx.beginPath()
       ctx.moveTo(coastX - 16, height)
       ctx.lineTo(coastX - 16, groundY + 8)
@@ -277,24 +343,110 @@ export function AtmosphereCanvas(props: Props) {
       ctx.lineTo(padL + plotW, height)
       ctx.closePath()
       ctx.fill()
-      // A small sailboat for scale-free charm.
-      const boatX = padL + plotW * 0.17
-      const boatY = groundY + 5 + Math.sin(t * 1.3) * 1
-      ctx.fillStyle = '#f8fafc'
       ctx.beginPath()
-      ctx.moveTo(boatX, boatY - 15)
-      ctx.lineTo(boatX + 9, boatY - 2)
-      ctx.lineTo(boatX, boatY - 2)
-      ctx.closePath()
-      ctx.fill()
-      ctx.fillStyle = '#1e293b'
-      ctx.beginPath()
-      ctx.moveTo(boatX - 8, boatY)
-      ctx.lineTo(boatX + 11, boatY)
-      ctx.lineTo(boatX + 7, boatY + 4)
-      ctx.lineTo(boatX - 5, boatY + 4)
-      ctx.closePath()
-      ctx.fill()
+      ctx.moveTo(coastX - 16, groundY + 8)
+      ctx.quadraticCurveTo(coastX + 6, groundY - 5, coastX + 34, groundY - 4)
+      ctx.lineTo(padL + plotW, groundY - 4)
+      ctx.stroke()
+      // Palm trees swaying.
+      const palm = (px: number, hgt: number, phase: number) => {
+        const sway = calm ? 0 : Math.sin(t * 1.1 + phase) * 3
+        const baseY = groundY - 4
+        const topX = px + 4 + sway
+        const topY = baseY - hgt
+        ctx.strokeStyle = '#6b4a2b'
+        ctx.lineWidth = 3
+        ctx.lineCap = 'round'
+        ctx.beginPath()
+        ctx.moveTo(px, baseY)
+        ctx.quadraticCurveTo(px + 1, baseY - hgt * 0.5, topX, topY)
+        ctx.stroke()
+        ctx.strokeStyle = '#2f7d3b'
+        ctx.lineWidth = 2.5
+        for (let i = 0; i < 5; i++) {
+          const a = -Math.PI * 0.95 + (i / 4) * Math.PI * 0.9 + sway * 0.03
+          const len = hgt * 0.55
+          ctx.beginPath()
+          ctx.moveTo(topX, topY)
+          ctx.quadraticCurveTo(topX + Math.cos(a) * len * 0.6, topY + Math.sin(a) * len * 0.6 - 3, topX + Math.cos(a) * len, topY + Math.sin(a) * len * 0.5 + 3)
+          ctx.stroke()
+        }
+        ctx.lineCap = 'butt'
+      }
+      palm(padL + plotW * 0.72, narrow ? 15 : 20, 0)
+      palm(padL + plotW * 0.78, narrow ? 11 : 15, 1.7)
+      // Heat shimmer over the land: stronger when the surface is heating the parcel (model input).
+      if (s.heatingExcessC > 0.05 && !calm) {
+        const hx = padL + plotW * 0.6
+        ctx.lineWidth = 1.5
+        for (let i = -2; i <= 2; i++) {
+          const rise = (t * 22 + i * 13) % 34
+          ctx.strokeStyle = `rgba(255,214,150,${Math.min(0.75, 0.2 + s.heatingExcessC * 0.15) * (1 - rise / 34)})`
+          ctx.beginPath()
+          for (let k = 0; k <= 10; k++) {
+            const yy = groundY - 8 - rise - k * 1.6
+            const xx = hx + i * 11 + Math.sin(k * 0.9 + t * 5 + i) * 2.2
+            if (k === 0) ctx.moveTo(xx, yy)
+            else ctx.lineTo(xx, yy)
+          }
+          ctx.stroke()
+        }
+      }
+      // Sailboat bobbing on the swell.
+      {
+        const bx0 = padL + plotW * 0.17
+        const by0 = groundY + 6 + (calm ? 0 : swell(0, bx0))
+        const tilt = calm ? 0 : Math.sin(t * 1.4) * 0.07
+        ctx.save()
+        ctx.translate(bx0, by0)
+        ctx.rotate(tilt)
+        ctx.strokeStyle = OUTLINE
+        ctx.lineWidth = 1.5
+        ctx.fillStyle = '#ffffff'
+        ctx.beginPath()
+        ctx.moveTo(1, -22)
+        ctx.lineTo(13, -3)
+        ctx.lineTo(1, -3)
+        ctx.closePath()
+        ctx.fill()
+        ctx.stroke()
+        ctx.fillStyle = '#ffd166'
+        ctx.beginPath()
+        ctx.moveTo(-1, -18)
+        ctx.lineTo(-9, -3)
+        ctx.lineTo(-1, -3)
+        ctx.closePath()
+        ctx.fill()
+        ctx.stroke()
+        ctx.fillStyle = '#ef476f'
+        ctx.beginPath()
+        ctx.moveTo(-12, -1)
+        ctx.lineTo(15, -1)
+        ctx.lineTo(10, 5)
+        ctx.lineTo(-8, 5)
+        ctx.closePath()
+        ctx.fill()
+        ctx.stroke()
+        ctx.restore()
+      }
+      // Gulls gliding over the water.
+      if (!calm) {
+        for (let i = 0; i < 2; i++) {
+          const span = coastX - padL - 30
+          const gx = padL + 15 + ((t * (9 + i * 4) + i * 160) % span)
+          const gy = groundY - 26 - i * 16 + Math.sin(t * 0.8 + i * 2) * 4
+          const flap = Math.sin(t * 6 + i * 1.3) * 3
+          ctx.strokeStyle = 'rgba(255,255,255,0.95)'
+          ctx.lineWidth = 1.6
+          ctx.lineCap = 'round'
+          ctx.beginPath()
+          ctx.moveTo(gx - 6, gy - flap)
+          ctx.quadraticCurveTo(gx - 3, gy - 3, gx, gy)
+          ctx.quadraticCurveTo(gx + 3, gy - 3, gx + 6, gy - flap)
+          ctx.stroke()
+          ctx.lineCap = 'butt'
+        }
+      }
       text('Gulf of Mexico', padL + plotW * 0.27, height - 11, { color: '#e0f2fe', size: narrow ? 10 : 11.5, align: 'center' })
       text('Galveston coast', padL + plotW * 0.76, height - 11, { color: '#fffbeb', size: narrow ? 10 : 11.5, align: 'center' })
 
@@ -307,15 +459,14 @@ export function AtmosphereCanvas(props: Props) {
         const depthM = Math.max(0, smooth.topM - smooth.baseM)
         const yTop = yOf(smooth.topM)
         const h = Math.max(0, yBase - yTop)
+        // Puffs are collected first, then drawn in two passes (outline, then fill)
+        // so the cloud reads as one bold shape.
+        const pending: Array<[number, number, number]> = []
+        let clipY: number | null = null
         const puff = (x: number, y: number, r: number) => {
-          const g = lctx.createRadialGradient(x, y, r * 0.62, x, y, r)
-          g.addColorStop(0, 'rgba(255,255,255,1)')
-          g.addColorStop(1, 'rgba(255,255,255,0)')
-          lctx.fillStyle = g
-          lctx.beginPath()
-          lctx.arc(x, y, r, 0, Math.PI * 2)
-          lctx.fill()
+          pending.push([x, y, r])
         }
+        const cartoon = smooth.type !== 'fog' && smooth.type !== 'cirrostratus'
         let shadeTop = yTop
         let shadeBottom = yBase
         let baseDarkness = Math.min(0.5, 0.14 + (depthM / 1000) * 0.04)
@@ -347,6 +498,7 @@ export function AtmosphereCanvas(props: Props) {
             const spread = smooth.anvil * Math.max(0, Math.min(1, (f - anvilStart) / ((1 - anvilStart) * 0.45)))
             return tower + (anvilHalf - tower) * spread * spread * (3 - 2 * spread)
           }
+          clipY = yBase
           lctx.save()
           lctx.beginPath()
           lctx.rect(0, 0, width, yBase)
@@ -388,6 +540,7 @@ export function AtmosphereCanvas(props: Props) {
           const thickness = Math.max(h, 5)
           const yMid = yBase - thickness / 2
           shadeTop = yBase - thickness
+          clipY = yBase + (lumpy ? 0 : 2)
           lctx.save()
           lctx.beginPath()
           lctx.rect(0, 0, width, yBase + (lumpy ? 0 : 2))
@@ -413,13 +566,54 @@ export function AtmosphereCanvas(props: Props) {
           if (thin) baseDarkness = 0.05
         }
 
-        // Shade the cloud: bright sunlit top, darker base for deeper cloud.
+        if (pending.length > 0) {
+          const billow = (x: number, y: number): number => (calm ? 1 : 1 + 0.06 * Math.sin(t * 1.5 + x * 0.07 + y * 0.05))
+          lctx.save()
+          if (clipY !== null) {
+            lctx.beginPath()
+            lctx.rect(0, 0, width, clipY)
+            lctx.clip()
+          }
+          if (cartoon) {
+            lctx.fillStyle = OUTLINE
+            for (const [x, y, r] of pending) {
+              lctx.beginPath()
+              lctx.arc(x, y, r * billow(x, y) + 2.4, 0, Math.PI * 2)
+              lctx.fill()
+            }
+            lctx.fillStyle = '#ffffff'
+            for (const [x, y, r] of pending) {
+              lctx.beginPath()
+              lctx.arc(x, y, r * billow(x, y), 0, Math.PI * 2)
+              lctx.fill()
+            }
+          } else {
+            for (const [x, y, r] of pending) {
+              const g = lctx.createRadialGradient(x, y, r * 0.5, x, y, r)
+              g.addColorStop(0, 'rgba(255,255,255,1)')
+              g.addColorStop(1, 'rgba(255,255,255,0)')
+              lctx.fillStyle = g
+              lctx.beginPath()
+              lctx.arc(x, y, r, 0, Math.PI * 2)
+              lctx.fill()
+            }
+          }
+          lctx.restore()
+        }
+
+        // Cel shading: sunlit top, two flat bands of shadow toward the base.
         lctx.globalCompositeOperation = 'source-atop'
+        // Keep the shadow bands near the base, however tall the cloud is.
+        if (cartoon) shadeTop = Math.max(shadeTop, shadeBottom - 150)
         const shade = lctx.createLinearGradient(0, shadeTop, 0, shadeBottom + 1)
-        shade.addColorStop(0, 'rgba(70,82,104,0)')
-        shade.addColorStop(0.45, 'rgba(70,82,104,0.04)')
-        shade.addColorStop(0.85, `rgba(66,78,100,${baseDarkness * 0.6})`)
-        shade.addColorStop(1, `rgba(60,70,92,${baseDarkness})`)
+        const a1 = baseDarkness * 0.4
+        const a2 = baseDarkness * 0.95
+        shade.addColorStop(0, 'rgba(96,120,160,0)')
+        shade.addColorStop(0.52, 'rgba(96,120,160,0)')
+        shade.addColorStop(0.56, `rgba(96,120,160,${a1})`)
+        shade.addColorStop(0.8, `rgba(96,120,160,${a1})`)
+        shade.addColorStop(0.84, `rgba(78,98,138,${a2})`)
+        shade.addColorStop(1, `rgba(78,98,138,${a2})`)
         lctx.fillStyle = shade
         lctx.fillRect(0, 0, width, height)
         lctx.globalCompositeOperation = 'source-over'
@@ -432,6 +626,28 @@ export function AtmosphereCanvas(props: Props) {
         ctx.setTransform(1, 0, 0, 1, 0, 0)
         ctx.drawImage(layer, 0, 0)
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+        if (cartoon && clipY !== null && pending.length > 0) {
+          // Close the silhouette along the flat base.
+          let minX = Infinity
+          let maxX = -Infinity
+          for (const [x, y, r] of pending) {
+            if (y + r >= clipY - 1) {
+              const half = Math.sqrt(Math.max(0, r * r - (clipY - y) * (clipY - y)))
+              minX = Math.min(minX, x - half)
+              maxX = Math.max(maxX, x + half)
+            }
+          }
+          if (maxX > minX) {
+            ctx.strokeStyle = OUTLINE
+            ctx.lineWidth = 2.4
+            ctx.lineCap = 'round'
+            ctx.beginPath()
+            ctx.moveTo(minX, clipY)
+            ctx.lineTo(maxX, clipY)
+            ctx.stroke()
+            ctx.lineCap = 'butt'
+          }
+        }
         ctx.restore()
       }
 
@@ -525,6 +741,31 @@ export function AtmosphereCanvas(props: Props) {
         }
         text(fmtWind(w.speedKt, w.dirDeg, windUnit), windX, y + 17, { align: 'center', size: 9.5, color: 'rgba(255,255,255,0.95)' })
       }
+      // Drifting streaks: the east–west part of the wind you set (view looks north, east is right).
+      if (!calm) {
+        ctx.lineCap = 'round'
+        for (const z of windLevels) {
+          const w = windAt(s, z)
+          const u = -w.speedKt * Math.sin((w.dirDeg * Math.PI) / 180)
+          if (Math.abs(u) < 1) continue
+          const y = yOf(z) - (z === 200 ? 24 : 0) - 26
+          if (y < padT + 30) continue
+          const span = plotW - stripW - 80
+          for (let k = 0; k < 3; k++) {
+            const pos = (((t * u * 2.2 + k * (span / 3) + z * 0.05) % span) + span) % span
+            const x = padL + stripW + 10 + pos
+            const fade = Math.sin((pos / span) * Math.PI)
+            const len = 10 + Math.min(26, Math.abs(u) * 0.5)
+            ctx.strokeStyle = `rgba(255,255,255,${0.4 * fade})`
+            ctx.lineWidth = 1.6
+            ctx.beginPath()
+            ctx.moveTo(x, y)
+            ctx.lineTo(x - Math.sign(u) * len, y)
+            ctx.stroke()
+          }
+        }
+        ctx.lineCap = 'butt'
+      }
       text('WIND', windX, padT + 9, { align: 'center', size: 9.5, weight: 700, color: 'rgba(255,255,255,0.9)' })
       text('set by you', windX, padT + 20, { align: 'center', size: 8.5, color: 'rgba(255,255,255,0.8)' })
 
@@ -549,32 +790,131 @@ export function AtmosphereCanvas(props: Props) {
         ctx.stroke()
         ctx.setLineDash([])
       }
-      const glow = ctx.createRadialGradient(cx, py, r * 0.2, cx, py, r)
-      glow.addColorStop(0, css(core, lv.saturated ? 0.5 : 0.6))
-      glow.addColorStop(1, css(core, 0.22))
+      // Squash and stretch with vertical motion (decoration; the centre stays at the calculated height).
+      const vz = dt > 0 ? (parcelZM - lastZ) / dt : 0
+      const targetStretch = calm ? 0 : Math.max(-0.14, Math.min(0.16, vz / 9000))
+      stretch += (targetStretch - stretch) * Math.min(1, dt * 10)
+      const breathe = calm ? 0 : Math.sin(t * 2.4) * 0.025
+      const sxp = 1 - stretch * 0.7 + breathe
+      const syp = 1 + stretch - breathe
+      // A burst of droplets the moment the parcel crosses its condensation level.
+      if (!calm && model.lclM !== null && model.lclM > 0 && lastZ < model.lclM && parcelZM >= model.lclM && parcelZM - lastZ < 2000) {
+        for (let i = 0; i < 22; i++) {
+          const a = (i / 22) * Math.PI * 2
+          const sp = 30 + (i % 5) * 14
+          sparks.push({ x: cx, y: py, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.7 - 12, life: 0, max: 0.7 + (i % 4) * 0.12, size: 1.6 + (i % 3) })
+        }
+      }
+      lastZ = parcelZM
+
+      ctx.save()
+      ctx.translate(cx, py)
+      ctx.scale(sxp, syp)
+      const glow = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r)
+      glow.addColorStop(0, css([Math.min(255, core[0] + 50), Math.min(255, core[1] + 50), Math.min(255, core[2] + 40)], 0.95))
+      glow.addColorStop(1, css(core, lv.saturated ? 0.7 : 0.82))
       ctx.fillStyle = glow
       ctx.beginPath()
-      ctx.arc(cx, py, r, 0, Math.PI * 2)
+      ctx.arc(0, 0, r, 0, Math.PI * 2)
       ctx.fill()
-      ctx.strokeStyle = 'rgba(6,12,30,0.85)'
-      ctx.lineWidth = 3.5
+      ctx.strokeStyle = OUTLINE
+      ctx.lineWidth = 2.5
       ctx.stroke()
-      ctx.strokeStyle = css(core)
-      ctx.lineWidth = 2
-      ctx.stroke()
+      // Glossy highlight.
+      ctx.fillStyle = 'rgba(255,255,255,0.55)'
+      ctx.beginPath()
+      ctx.ellipse(-r * 0.38, -r * 0.45, r * 0.22, r * 0.13, -0.6, 0, Math.PI * 2)
+      ctx.fill()
+      // Face: looks the way it is going; cheerful when buoyant, glum when it is being dragged.
+      {
+        const look = Math.max(-1, Math.min(1, stretch * 9))
+        const blink = !calm && (t % 4.2) < 0.13
+        const ex = r * 0.34
+        const ey = -r * 0.1
+        const er = Math.max(2, r * 0.2)
+        for (const side of [-1, 1]) {
+          ctx.fillStyle = '#ffffff'
+          ctx.strokeStyle = OUTLINE
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          ctx.ellipse(side * ex, ey, er, blink ? er * 0.15 : er * 1.15, 0, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.stroke()
+          if (!blink) {
+            ctx.fillStyle = '#10203a'
+            ctx.beginPath()
+            ctx.arc(side * ex, ey - look * er * 0.45, er * 0.5, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        }
+        ctx.strokeStyle = '#10203a'
+        ctx.lineWidth = 1.6
+        ctx.lineCap = 'round'
+        ctx.beginPath()
+        const my = r * 0.42
+        const mw = r * 0.3
+        if (buoyant) {
+          ctx.moveTo(-mw, my - 1)
+          ctx.quadraticCurveTo(0, my + r * 0.3, mw, my - 1)
+        } else if (heavy) {
+          ctx.moveTo(-mw, my + 2)
+          ctx.quadraticCurveTo(0, my - r * 0.22, mw, my + 2)
+        } else {
+          ctx.moveTo(-mw * 0.8, my)
+          ctx.lineTo(mw * 0.8, my)
+        }
+        ctx.stroke()
+        ctx.lineCap = 'butt'
+        if (buoyant) {
+          ctx.fillStyle = 'rgba(255,255,255,0.35)'
+          for (const side of [-1, 1]) {
+            ctx.beginPath()
+            ctx.ellipse(side * r * 0.62, r * 0.22, r * 0.14, r * 0.09, 0, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        }
+      }
+      ctx.restore()
 
       if (lv.saturated) {
-        // Droplets: more of them as more water has condensed.
-        const n = Math.min(DROPS.length, 6 + Math.round(lv.liquidGKg * 4))
-        ctx.fillStyle = 'rgba(255,255,255,0.95)'
+        // Droplets circling the parcel: more of them as more water has condensed.
+        const n = Math.min(DROPS.length, 5 + Math.round(lv.liquidGKg * 3))
         for (let i = 0; i < n; i++) {
           const d = DROPS[i]
-          const a = d.a + t * d.s * 0.8
-          const rr = d.d * (r - 3)
+          const a = d.a + (calm ? 0 : t * d.s * 1.1)
+          const rr = r + 5 + d.d * 7
+          const dx = cx + Math.cos(a) * rr
+          const dy = py + Math.sin(a) * rr * 0.85
+          ctx.fillStyle = '#e8f6ff'
+          ctx.strokeStyle = OUTLINE
+          ctx.lineWidth = 0.8
           ctx.beginPath()
-          ctx.arc(cx + Math.cos(a) * rr, py + Math.sin(a * 1.3) * rr * 0.9, 1.3, 0, Math.PI * 2)
+          ctx.arc(dx, dy, 1.9, 0, Math.PI * 2)
           ctx.fill()
+          ctx.stroke()
         }
+      }
+      // Condensation sparkles.
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const sp = sparks[i]
+        sp.life += dt
+        if (sp.life >= sp.max) {
+          sparks.splice(i, 1)
+          continue
+        }
+        sp.x += sp.vx * dt
+        sp.y += sp.vy * dt
+        sp.vx *= 1 - dt * 2
+        sp.vy = sp.vy * (1 - dt * 2) + 20 * dt
+        const k = 1 - sp.life / sp.max
+        ctx.fillStyle = `rgba(255,255,255,${k})`
+        ctx.beginPath()
+        ctx.moveTo(sp.x, sp.y - sp.size * 1.8 * k)
+        ctx.lineTo(sp.x + sp.size * 0.7 * k, sp.y)
+        ctx.lineTo(sp.x, sp.y + sp.size * 1.8 * k)
+        ctx.lineTo(sp.x - sp.size * 0.7 * k, sp.y)
+        ctx.closePath()
+        ctx.fill()
       }
 
       // Buoyancy arrow: up (lighter than surroundings) or down (denser).

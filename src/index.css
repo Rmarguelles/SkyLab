@@ -59,3 +59,31 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 @keyframes wind-streak { to { stroke-dashoffset: -64; } }
 .wind-streak { stroke-dasharray: 22 42; animation: wind-streak linear infinite; }
 @media (prefers-reduced-motion: reduce) { .wind-streak { animation: none; } }
+
+/* ---------- Game-feel animations (all decorative) ---------- */
+@keyframes anim-bob { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-2.5px) rotate(3deg); } }
+.anim-bob { animation: anim-bob 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes anim-float { 0%,100% { transform: translate(0, 0); } 50% { transform: translate(5px, -2px); } }
+.anim-float { animation: anim-float 6s ease-in-out infinite; }
+@keyframes anim-waves { to { transform: translateX(40px); } }
+.anim-waves { animation: anim-waves 6s linear infinite; }
+@keyframes anim-spin { to { transform: rotate(360deg); } }
+.anim-spin { animation: anim-spin 28s linear infinite; }
+@keyframes anim-sway { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(4deg); } }
+.anim-sway { animation: anim-sway 3.4s ease-in-out infinite; }
+@keyframes anim-twinkle { 0%,100% { opacity: 0.25; } 50% { opacity: 1; } }
+.anim-twinkle { animation: anim-twinkle 2.4s ease-in-out infinite; }
+@keyframes anim-flow { to { stroke-dashoffset: -36; } }
+.anim-flow { stroke-dasharray: 6 30; animation: anim-flow 0.9s linear infinite; }
+@keyframes anim-rain { to { stroke-dashoffset: -20; } }
+.anim-rain { stroke-dasharray: 9 11; animation: anim-rain 0.45s linear infinite; }
+@keyframes anim-pop { 0% { transform: scale(0.3); } 60% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.anim-pop { animation: anim-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+@keyframes anim-rise { from { opacity: 0; transform: translateY(14px) scale(0.97); } to { opacity: 1; transform: none; } }
+.anim-rise { animation: anim-rise 0.45s ease-out both; }
+button { transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease; }
+button:not(:disabled):active { transform: scale(0.96); }
+@media (prefers-reduced-motion: reduce) {
+  .anim-bob, .anim-float, .anim-waves, .anim-spin, .anim-sway, .anim-twinkle, .anim-flow, .anim-rain, .anim-pop, .anim-rise { animation: none; }
+  button { transition: none; }
+}
