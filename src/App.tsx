@@ -246,6 +246,12 @@ export default function App() {
     { id: 'wind', label: 'Wind', done: countDone(progress, WIND_IDS), total: WIND_IDS.length, open: true, lock: '' },
     { id: 'together', label: 'Sky + Wind', done: countDone(progress, TOGETHER_IDS), total: TOGETHER_IDS.length, open: togetherOpen, lock: 'Finish Cloud types and Wind to unlock' },
   ]
+  const resetProgress = () => {
+    if (!window.confirm('Start every track again from level 1? Your completed levels and unlocked toolkit will be cleared. Saved Free Lab experiments are kept.')) return
+    updateProgress({ completed: [], unlockAll: false })
+    setTrack('basics')
+    startLevel(0, cloudLevels('basics'))
+  }
   const trackIndex = CLOUD_TRACKS.findIndex((t) => t.id === track)
   const nextCloudTrack = trackIndex >= 0 && trackIndex < CLOUD_TRACKS.length - 1 ? CLOUD_TRACKS[trackIndex + 1] : null
   const toolkit = earnedUnlocks(progress.completed)
@@ -326,6 +332,9 @@ export default function App() {
               <span className={`ml-2 tabular-nums ${track === t.id ? 'text-sky-100' : 'text-slate-400'}`}>{t.done}/{t.total}</span>
             </button>
           ))}
+          <button type="button" onClick={resetProgress} className="ml-auto rounded-md border border-ink-600 px-2.5 py-1 text-[12px] text-slate-300 hover:bg-ink-700 hover:text-white">
+            ↺ Reset progress
+          </button>
         </div>
       )}
       {learning && (
