@@ -1,0 +1,214 @@
+# SkyLab — Interactive Atmospheric and Cloud Simulator
+
+SkyLab is a browser-based laboratory for learning how clouds form. Change the
+temperature, humidity, pressure and stability of the air, lift a parcel of it,
+and watch it expand, cool, saturate and build a cloud — with a running
+plain-English explanation of **why** each thing happens.
+
+It is written for beginners, especially sailors interested in coastal weather
+around Galveston, Texas. It is a teaching tool, **not a forecast**, and must not
+be used for navigation or safety decisions.
+
+This repository currently contains **Phase 1** (the working atmospheric
+laboratory) plus the parts of Phase 2 that the physics needed anyway
+(inversions, buoyancy, several cloud forms). See [ROADMAP.md](ROADMAP.md).
+
+## Running it
+
+Requires Node.js 20 or newer.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Then open the address Vite prints (normally http://localhost:5173).
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the development server |
+| `npm test` | Run the physics and input-constraint tests (Vitest) |
+| `npm run typecheck` | Strict TypeScript check |
+| `npm run build` | Type-check and build to `dist/` |
+| `npm run preview` | Serve the production build locally |
+
+Everything runs in the browser. There is no backend, account or weather API.
+Saved experiments and preferences are kept in the browser's local storage.
+
+## Using it
+
+- **Teaching scenario** (top bar): eight illustrative, physically consistent
+  starting points. They are not observations of real weather.
+- **Environment** (left): sliders and number boxes. Temperature, dew point and
+  relative humidity are one relationship, so you choose which of dew point or
+  humidity to control and the other is calculated. Cool the air below its dew
+  point and SkyLab saturates it (fog) instead of allowing an impossible state.
+- **Play / Pause / Restart / Speed / Parcel altitude**: animate or scrub the
+  parcel's ascent.
+- **Lifting: Forced or Buoyant.** Forced lifting carries the parcel to the
+  height you choose, whether or not it is buoyant. Buoyant lifting lets it rise
+  only while it is lighter than the surrounding air. The explanation always
+  says which is happening, so a parcel you raised by hand is never presented
+  as one that could have got there alone.
+- **Beginner / Advanced**: Advanced adds surface heating, a temperature
+  inversion, tropopause height, moisture aloft, wind aloft, and column
+  stability figures (LFC, EL, CAPE, CIN).
+- **Units**: °F/ft or °C/m; wind in knots (default), mph or m/s.
+
+Every number and picture carries a label saying how far to trust it:
+**Calculated**, **Approximation**, **Illustration**, **Heuristic**, or
+**Set by you**.
+
+## Project structure
+
+```
+src/
+  physics/      Pure calculation engine — no React, no DOM
+    constants.ts    Physical constants and their sources
+    units.ts        Unit conversions
+    moisture.ts     Saturation vapor pressure, dew point, RH, mixing ratio, LCL formulas
+    atmosphere.ts   Environment temperature profile and hydrostatic pressure
+    parcel.ts       Dry and moist adiabatic ascent/descent of a parcel
+    stability.ts    Buoyancy, LFC, EL, CAPE, CIN, unassisted ascent
+    clouds.ts       Cloud-form classification from model output
+    model.ts        Scenario in → everything the UI needs out
+    __tests__/      Vitest suites
+  scenario/     Scenario type, input limits and coupling rules, presets, local storage
+  explain/      Plain-English narration built from the live numbers
+  components/   React UI: canvas visualization, controls, charts, explanation
+  ui/           Display formatting and the (user-set) wind profile
+```
+
+The physics engine knows nothing about the interface, so the model can be
+improved without rewriting the UI.
+
+## The physics model
+
+### Environment (the surrounding air)
+
+- **Temperature profile** — piecewise linear in height: the lapse rate you set
+  through the troposphere, an optional 300 m thick inversion (with, optionally,
+  a different lapse rate beneath it), then an isothermal layer 4 km deep above
+  the tropopause and warming of 1 °C/km above that, patterned on the
+  International Standard Atmosphere.
+- **Pressure** — not an input above the surface. It is obtained by integrating
+  the hydrostatic equation `dp/dz = −ρg` with the ideal gas law through that
+  temperature profile, starting from your sea-level pressure. Each layer has an
+  exact solution: `p = p₀ (T/T₀)^(g/RΓ)` for a constant lapse rate Γ and
+  `p = p₀ exp(−gΔz/RT)` for an isothermal layer. A test checks that this
+  reproduces the Standard Atmosphere.
+- **Moisture aloft** — relative humidity at about 1, 4.5 and 10 km is *set by
+  you* and interpolated. Surface humidity cannot tell you what is aloft.
+
+### Moisture
+
+- **Saturation vapor pressure** — Magnus form with the Alduchov & Eskridge
+  (1996) coefficients: `es = 6.1094 exp(17.625 T / (T + 243.04))` hPa, T in °C.
+  Documented accuracy about 0.4 % from −40 to 50 °C over liquid water.
+- **Relative humidity** = `e / es(T)`, with `e = es(Td)`.
+- **Mixing ratio** `r = ε e / (p − e)` is conserved by an unsaturated parcel.
+  Because pressure falls as the parcel rises, its vapor pressure and therefore
+  its **dew point fall too** (about 1.8 °C/km); the surface dew point is not
+  reused at height.
+
+### The parcel
+
+- **Unsaturated**: cools at the dry adiabatic lapse rate `g/cp = 9.77 °C/km`
+  rising, and warms at the same rate sinking.
+- **Saturated**: cools at the moist adiabatic lapse rate
+  `Γm = g (1 + Lv rs / Rd T) / (cp + Lv² rs ε / Rd T²)`,
+  which depends on temperature and pressure (about 4 °C/km in very warm humid
+  air, approaching the dry rate in very cold air). It is recomputed at every
+  step, never treated as a constant. The difference from the dry rate is the
+  latent heat released by condensation.
+- Integration uses a midpoint (second-order) scheme in 20 m steps.
+- **LCL / cloud base** — the model finds the height at which the lifted parcel
+  first saturates by bisection. For comparison the panel also shows Bolton's
+  (1980) formula and the 125 m per °C rule of thumb. All three estimate the
+  condensation level of a lifted *surface* parcel, not the base of every cloud
+  in a real sky.
+
+### Stability
+
+- **Buoyancy** `B = g (Tv,parcel − Tv,env) / Tv,env` using virtual temperature,
+  so the lightness of water vapor is included. Parcel-to-environment density
+  ratio is `Tv,env / Tv,parcel`.
+- **LFC, EL, CAPE, CIN** — classical parcel theory.
+- **Unassisted ascent (buoyant mode)** — an energy budget: positive buoyancy
+  adds kinetic energy, negative buoyancy removes it, and the parcel stops when
+  it runs out. Only 25 % of positive buoyant work is credited as kinetic energy
+  (see approximations below). This is how an inversion or the tropopause caps
+  a cloud in the model.
+
+### Cloud form
+
+Cloud **base and top are calculated**. The **name** (cumulus, stratocumulus,
+towering cumulus, cumulonimbus, stratus, fog, and layered forms at higher
+levels) is chosen by documented threshold rules in `physics/clouds.ts` on
+depth, mean buoyancy, top temperature, capping, and surrounding humidity. It is
+an illustrative classification.
+
+## Approximations
+
+| Item | Simplification |
+|---|---|
+| Latent heat `Lv` | Constant (0 °C value); really varies ~0.1 %/°C |
+| Saturation over ice | Not modelled; the liquid-water curve is used at all temperatures, extrapolated below −40 °C |
+| Hydrostatic integration | Uses actual, not virtual, temperature |
+| Moist ascent | Reversible: condensed water stays in the parcel and re-evaporates on descent. The engine also supports rain-out (pseudo-adiabatic) ascent, used in tests and reserved for later phases |
+| Buoyancy | Ignores the weight of condensed water |
+| Updraft energy efficiency (25 %) | Empirical allowance for mixing, drag and pressure forces; observed updraft speeds are roughly half the parcel-theory value. Not derived |
+| Inversion | Fixed 300 m thickness |
+| Environment temperature | Floored at −90 °C as a numerical limit |
+| Stratosphere | Standard-atmosphere shape attached to the chosen tropopause |
+| Cloud names | Threshold rules, not physics |
+
+## Known limitations
+
+SkyLab is a **one-dimensional** model: one column of still air and one
+idealised parcel.
+
+- No horizontal motion. It cannot simulate real three-dimensional circulation,
+  convergence, fronts, sea breezes or wind shear effects on storms.
+- No turbulence and no entrainment: the parcel does not mix with drier
+  surrounding air, so real cloud tops are usually lower and real clouds less
+  buoyant than parcel theory predicts. CAPE values are upper bounds.
+- **Wind is not calculated.** A single pressure value cannot determine wind
+  speed or direction; that needs horizontal pressure differences, the Earth's
+  rotation and friction. The wind arrows are drawn exactly as the user sets
+  them and are labelled as such.
+- No ice, rain, hail, lightning, downdrafts or gust fronts yet. When added
+  (Phase 3) they will be labelled conceptual; SkyLab will not predict rainfall
+  amounts, flash rates, gust speeds or storm severity.
+- No radiation, no day/night cycle, no evolution of the environment in time.
+  The environment does not respond to the parcel.
+- Clouds aloft that are unrelated to the surface parcel (altocumulus, cirrus
+  and so on) are not yet drawn.
+- Cloud shapes, widths and the horizontal scale are artistic.
+
+## Tests
+
+`npm test` runs 55 tests covering, among others:
+
+- pressure decreases with altitude and matches the Standard Atmosphere;
+- unsaturated rising air cools at about 9.8 °C/km and sinking air warms by compression;
+- relative humidity rises as temperature approaches the dew point;
+- raising the dew point at constant temperature lowers the LCL, and the model, Bolton and the rule of thumb agree;
+- parcel dew point falls with pressure while mixing ratio is conserved;
+- the moist lapse rate is below the dry rate, varies with temperature and pressure, and latent heat keeps a saturated parcel warmer;
+- environmental stability changes parcel buoyancy;
+- a strong inversion limits naturally buoyant ascent, and forced lifting is distinguished from it;
+- each preset produces the cloud it describes;
+- unit conversions, input limits, and the temperature/dew point/humidity coupling (including cooling below the dew point).
+
+## References
+
+- Alduchov, O. A., and R. E. Eskridge, 1996: Improved Magnus form approximation of saturation vapor pressure. *J. Appl. Meteor.*, **35**, 601–609.
+- Bolton, D., 1980: The computation of equivalent potential temperature. *Mon. Wea. Rev.*, **108**, 1046–1053.
+- American Meteorological Society, *Glossary of Meteorology* (moist-adiabatic lapse rate, virtual temperature, CAPE, CIN).
+- Wallace, J. M., and P. V. Hobbs, 2006: *Atmospheric Science: An Introductory Survey*, 2nd ed.
+- ICAO, 1993: *Manual of the ICAO Standard Atmosphere* (Doc 7488).
+- World Meteorological Organization, *International Cloud Atlas*.

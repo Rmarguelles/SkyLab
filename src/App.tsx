@@ -1,0 +1,357 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AtmosphereCanvas } from './components/AtmosphereCanvas'
+import { ControlPanel } from './components/ControlPanel'
+import { ExplanationPanel } from './components/ExplanationPanel'
+import { InfoTip } from './components/InfoTip'
+import { ProfileCharts } from './components/ProfileCharts'
+import { Provenance } from './components/Provenance'
+import { buildExplanation } from './explain/explain'
+import { cloudAt, runModel } from './physics/model'
+import { DEFAULT_SCENARIO, type MoistureUpdate } from './scenario/constraints'
+import { PRESETS } from './scenario/presets'
+import { deleteSaved, loadSaved, saveScenario } from './scenario/storage'
+import type { SavedScenario, Scenario } from './scenario/types'
+import { fmtAlt, fmtTemp, type UnitSystem, type WindUnit } from './ui/format'
+
+type Mode = 'beginner' | 'advanced'
+
+const PREFS_KEY = 'skylab.prefs.v1'
+interface Prefs { units: UnitSystem; windUnit: WindUnit; mode: Mode }
+
+function loadPrefs(): Prefs {
+  const fallback: Prefs = { units: 'us', windUnit: 'kt', mode: 'beginner' }
+  try {
+    const raw = localStorage.getItem(PREFS_KEY)
+    if (!raw) return fallback
+    const p = JSON.parse(raw) as Partial<Prefs>
+    return {
+      units: p.units === 'metric' ? 'metric' : 'us',
+      windUnit: p.windUnit === 'mph' || p.windUnit === 'ms' ? p.windUnit : 'kt',
+      mode: p.mode === 'advanced' ? 'advanced' : 'beginner',
+    }
+  } catch {
+    return fallback
+  }
+}
+
+function Segmented<T extends string>({ value, options, onChange, label }: {
+  value: T
+  options: Array<{ value: T; label: string }>
+  onChange: (v: T) => void
+  label: string
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-ink-600 bg-ink-900 p-0.5 text-[13px]">
+      {options.map((o) => (
+        <button
+          key={o.value} type="button" role="radio" aria-checked={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={`rounded px-2.5 py-1 ${value === o.value ? 'bg-sky-600 font-semibold text-white' : 'text-slate-300 hover:bg-ink-700'}`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+const btn = 'rounded-md border border-ink-600 bg-ink-800 px-3 py-1.5 text-[13px] font-medium text-slate-100 hover:bg-ink-700 focus-visible:outline-2 focus-visible:outline-sky-300 disabled:opacity-50'
+const selectCls = 'rounded-md border border-ink-600 bg-ink-800 px-2 py-1.5 text-[13px] text-slate-100 focus:border-sky-400 focus:outline-none'
+
+export default function App() {
+  const initialPrefs = useMemo(loadPrefs, [])
+  const [units, setUnits] = useState<UnitSystem>(initialPrefs.units)
+  const [windUnit, setWindUnit] = useState<WindUnit>(initialPrefs.windUnit)
+  const [mode, setMode] = useState<Mode>(initialPrefs.mode)
+  const [scenario, setScenario] = useState<Scenario>(PRESETS[0].scenario)
+  const [presetId, setPresetId] = useState<string>(PRESETS[0].id)
+  const [parcelZM, setParcelZM] = useState(0)
+  const [playing, setPlaying] = useState(true)
+  const [speed, setSpeed] = useState(1)
+  const [expanded, setExpanded] = useState(false)
+  const [showDryParcel, setShowDryParcel] = useState(false)
+  const [showHumidity, setShowHumidity] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [saved, setSaved] = useState<SavedScenario[]>(() => loadSaved())
+  const [saveName, setSaveName] = useState('')
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ units, windUnit, mode }))
+    } catch {
+      // Preferences are a convenience; ignore storage failures.
+    }
+  }, [units, windUnit, mode])
+
+  const model = useMemo(() => runModel(scenario), [scenario])
+  const targetTopM = model.targetTopM
+
+  // Keep the parcel inside the range the current settings allow.
+  const z = Math.min(parcelZM, targetTopM)
+  useEffect(() => {
+    if (parcelZM > targetTopM) setParcelZM(targetTopM)
+  }, [parcelZM, targetTopM])
+
+  // ---- Animation: move the parcel toward the target height ----
+  const targetRef = useRef(targetTopM)
+  targetRef.current = targetTopM
+  const speedRef = useRef(speed)
+  speedRef.current = speed
+  const zRef = useRef(z)
+  zRef.current = z
+  useEffect(() => {
+    if (!playing) return
+    let raf = 0
+    let last = performance.now()
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000)
+      last = now
+      const target = targetRef.current
+      // Display pace only (not a physical ascent speed): the trip takes ~9 s at 1×.
+      const rate = Math.max(250, target / 9) * speedRef.current
+      const next = Math.min(target, zRef.current + rate * dt)
+      zRef.current = next
+      setParcelZM(next)
+      if (next >= target) setPlaying(false)
+      else raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [playing])
+
+  const cloud = useMemo(() => cloudAt(model, z), [model, z])
+  const explanation = useMemo(() => buildExplanation(model, z, units), [model, z, units])
+
+  const applyScenario = useCallback((next: Scenario) => {
+    setScenario(next)
+    setPresetId('')
+  }, [])
+
+  const onMoistureUpdate = (update: MoistureUpdate) => {
+    const cooledToSaturation = update.saturated && update.scenario.tempC < scenario.tempC
+    setNotice(
+      cooledToSaturation
+        ? 'You cooled the air to its dew point. Air cannot stay unsaturated below its dew point, so the extra water vapor condenses (dew or fog) and the dew point follows the temperature down. Relative humidity is now 100%.'
+        : update.saturated
+          ? 'The dew point cannot be higher than the air temperature. The air is now saturated: relative humidity 100%.'
+          : null,
+    )
+    setScenario(update.scenario)
+    setPresetId('')
+  }
+
+  const loadScenario = (next: Scenario, id = '') => {
+    setScenario(next)
+    setPresetId(id)
+    setNotice(null)
+    setParcelZM(0)
+    setPlaying(true)
+  }
+
+  const onPlayPause = () => {
+    if (playing) setPlaying(false)
+    else {
+      if (z >= targetTopM - 1) setParcelZM(0)
+      setPlaying(true)
+    }
+  }
+
+  const advanced = mode === 'advanced'
+  const preset = PRESETS.find((p) => p.id === presetId)
+  const canMove = targetTopM > 0
+  const ariaLabel =
+    `Cross-section of the atmosphere. The air parcel is at ${fmtAlt(z, units)} with a temperature of ${fmtTemp(explanation.parcel.tempC, units)}. ` +
+    (cloud.type === 'none' ? 'No cloud has formed.' : `${cloud.name} from ${fmtAlt(cloud.baseM, units)} to ${fmtAlt(cloud.topM, units)}.`)
+
+  return (
+    <div className="mx-auto flex min-h-screen max-w-[1800px] flex-col">
+      {/* ---------- Header ---------- */}
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-700 bg-ink-900 px-4 py-2.5">
+        <div className="mr-auto">
+          <h1 className="text-xl font-bold tracking-tight text-white">
+            SkyLab <span className="font-normal text-slate-400">· atmospheric &amp; cloud simulator</span>
+          </h1>
+          <p className="text-xs text-slate-400">Change the air. Watch what happens. Understand why.</p>
+        </div>
+        <label className="flex items-center gap-2 text-[13px] text-slate-300">
+          Teaching scenario
+          <select
+            className={`${selectCls} max-w-[16rem]`}
+            value={presetId}
+            onChange={(e) => {
+              const p = PRESETS.find((x) => x.id === e.target.value)
+              if (p) loadScenario(p.scenario, p.id)
+            }}
+          >
+            {presetId === '' && <option value="">Custom experiment</option>}
+            {PRESETS.map((p, i) => (
+              <option key={p.id} value={p.id}>{i + 1}. {p.name}</option>
+            ))}
+          </select>
+        </label>
+        <Segmented label="Interface mode" value={mode} onChange={setMode}
+          options={[{ value: 'beginner', label: 'Beginner' }, { value: 'advanced', label: 'Advanced' }]} />
+        <Segmented label="Units" value={units} onChange={setUnits}
+          options={[{ value: 'us', label: '°F · ft' }, { value: 'metric', label: '°C · m' }]} />
+        <label className="flex items-center gap-1.5 text-[13px] text-slate-300">
+          Wind
+          <select className={selectCls} value={windUnit} onChange={(e) => setWindUnit(e.target.value as WindUnit)}>
+            <option value="kt">knots</option>
+            <option value="mph">mph</option>
+            <option value="ms">m/s</option>
+          </select>
+        </label>
+      </header>
+
+      {preset && (
+        <div className="border-b border-ink-700 bg-ink-850 px-4 py-2 text-[13px] text-slate-200">
+          <span className="mr-2 rounded bg-sky-900/70 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-200">Teaching scenario</span>
+          <span className="font-semibold text-white">{preset.name}.</span> {preset.summary}{' '}
+          <span className="text-slate-400">Illustrative conditions, not an observation or forecast.</span>
+        </div>
+      )}
+
+      <main className="grid flex-1 gap-3 p-3 lg:grid-cols-[19rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)_24rem]">
+        {/* ---------- Visualization ---------- */}
+        <div className="order-1 min-w-0 space-y-3 lg:order-2">
+          <section aria-label="Atmospheric visualization" className="rounded-lg border border-ink-700 bg-ink-900 p-2">
+            <div className="relative h-[56vh] min-h-[380px] max-h-[720px]">
+              <AtmosphereCanvas model={model} cloud={cloud} parcelZM={z} units={units} windUnit={windUnit} expanded={expanded} ariaLabel={ariaLabel} />
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pt-2 text-[11px] text-slate-400">
+              <span className="flex items-center gap-1.5"><Provenance kind="calculated" /> heights of the parcel, cloud base and top, and marked levels</span>
+              <span className="flex items-center gap-1.5"><Provenance kind="illustration" /> cloud shapes, horizontal scale, coastline</span>
+              <span>Left-edge colour strip and labels: temperature of the surrounding air.</span>
+            </div>
+
+            {/* Playback */}
+            <div className="mt-2 space-y-2 rounded-md bg-ink-850 p-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className={`${btn} min-w-[5.5rem] !border-sky-500 !bg-sky-600 font-semibold text-white hover:!bg-sky-500`} onClick={onPlayPause} disabled={!canMove}>
+                  {playing ? '❚❚ Pause' : z >= targetTopM - 1 && canMove ? '↻ Replay' : '▶ Play'}
+                </button>
+                <button type="button" className={btn} onClick={() => { setParcelZM(0); setPlaying(false) }}>⏮ Restart</button>
+                <label className="flex items-center gap-1.5 text-[13px] text-slate-300">
+                  Speed
+                  <select className={selectCls} value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+                    <option value={0.25}>0.25×</option>
+                    <option value={0.5}>0.5×</option>
+                    <option value={1}>1×</option>
+                    <option value={2}>2×</option>
+                    <option value={4}>4×</option>
+                  </select>
+                </label>
+                <span className="ml-auto flex items-center gap-1.5 text-[13px] text-slate-300">
+                  Lifting
+                  <InfoTip align="right" text="Forced: something else carries the parcel upward (a front, converging winds, terrain) whether or not it is buoyant. Buoyant: nothing pushes it — it rises only while it is lighter than the surrounding air, and stops where it is not. A parcel raised by force has not shown that it could get there by itself." />
+                  <Segmented label="Lifting mode" value={scenario.liftMode}
+                    onChange={(v) => { applyScenario({ ...scenario, liftMode: v }); setParcelZM(0); setPlaying(true) }}
+                    options={[{ value: 'forced', label: 'Forced' }, { value: 'buoyant', label: 'Buoyant' }]} />
+                </span>
+              </div>
+              <div className="flex items-center gap-3">
+                <label htmlFor="scrub" className="shrink-0 text-[13px] text-slate-300">Parcel altitude</label>
+                <input
+                  id="scrub" type="range" min={0} max={Math.max(1, targetTopM)} step={10} value={z} disabled={!canMove}
+                  onChange={(e) => { setPlaying(false); setParcelZM(Number(e.target.value)) }}
+                />
+                <span className="w-24 shrink-0 text-right text-[13px] font-semibold tabular-nums text-white">{fmtAlt(z, units)}</span>
+              </div>
+              {!canMove && (
+                <p className="text-[12px] leading-snug text-amber-200">
+                  {scenario.liftMode === 'buoyant'
+                    ? 'The parcel is not lighter than the surrounding air, so in buoyant mode it stays at the surface. Add surface heating (Advanced), make the atmosphere less stable, or switch to forced lifting.'
+                    : 'Lifting height is 0. Raise “Parcel lifting height” to lift the parcel.'}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-slate-200">
+                <label className="flex items-center gap-1.5">
+                  <input type="checkbox" className="h-4 w-4 accent-sky-500" checked={showDryParcel} onChange={(e) => setShowDryParcel(e.target.checked)} />
+                  Compare with a parcel that never condenses
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input type="checkbox" className="h-4 w-4 accent-sky-500" checked={showHumidity} onChange={(e) => setShowHumidity(e.target.checked)} />
+                  Humidity graph
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input type="checkbox" className="h-4 w-4 accent-sky-500" checked={expanded} onChange={(e) => setExpanded(e.target.checked)} />
+                  Show the stratosphere (to 30 km)
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <ProfileCharts model={model} parcelZM={z} units={units} expanded={expanded} showDryParcel={showDryParcel} showHumidity={showHumidity} />
+        </div>
+
+        {/* ---------- Controls ---------- */}
+        <aside aria-label="Environmental controls" className="order-2 lg:order-1">
+          <div className="thin-scroll rounded-lg border border-ink-700 bg-ink-850 p-3 lg:sticky lg:top-3 lg:max-h-[calc(100vh-1.5rem)] lg:overflow-y-auto">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-white">Environment</h2>
+              <button type="button" className={btn} onClick={() => loadScenario(DEFAULT_SCENARIO)}>Reset</button>
+            </div>
+            {notice && (
+              <div role="status" className="mb-3 rounded-md border border-amber-400/50 bg-amber-500/10 p-2.5 text-[12px] leading-snug text-amber-100">
+                {notice}
+              </div>
+            )}
+            <ControlPanel
+              scenario={scenario} onChange={applyScenario} onMoistureUpdate={onMoistureUpdate}
+              units={units} windUnit={windUnit} advanced={advanced} naturalTopKm={model.stability.naturalTopM / 1000}
+            />
+            {!advanced && (
+              <p className="mt-3 border-t border-ink-700 pt-3 text-[12px] leading-snug text-slate-400">
+                Beginner mode shows the essentials. Switch to <button type="button" className="font-semibold text-sky-300 underline" onClick={() => setMode('advanced')}>Advanced</button> for surface heating, inversions, the tropopause, moisture aloft and wind.
+              </p>
+            )}
+
+            <section className="mt-4 space-y-2 border-t border-ink-700 pt-3">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Saved experiments</h3>
+              <form
+                className="flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  setSaved(saveScenario(saveName, scenario))
+                  setSaveName('')
+                }}
+              >
+                <input
+                  aria-label="Name for this experiment" placeholder="Name this experiment" value={saveName} maxLength={60}
+                  onChange={(e) => setSaveName(e.target.value)}
+                  className="min-w-0 flex-1 rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-[13px] text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                />
+                <button type="submit" className={btn}>Save</button>
+              </form>
+              {saved.length === 0 ? (
+                <p className="text-[12px] text-slate-400">Nothing saved yet. Saved experiments stay in this browser.</p>
+              ) : (
+                <ul className="space-y-1">
+                  {saved.map((sv) => (
+                    <li key={sv.id} className="flex items-center gap-2 rounded-md bg-ink-900 px-2 py-1.5">
+                      <button type="button" className="min-w-0 flex-1 truncate text-left text-[13px] text-sky-200 hover:underline" onClick={() => loadScenario(sv.scenario)} title={`Saved ${new Date(sv.savedAt).toLocaleString()}`}>
+                        {sv.name}
+                      </button>
+                      <button type="button" aria-label={`Delete ${sv.name}`} className="rounded px-1.5 text-slate-400 hover:bg-ink-700 hover:text-white" onClick={() => setSaved(deleteSaved(sv.id))}>✕</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        </aside>
+
+        {/* ---------- Explanation ---------- */}
+        <aside aria-label="Scientific explanation" className="order-3 lg:col-span-2 xl:col-span-1">
+          <div className="thin-scroll rounded-lg border border-ink-700 bg-ink-850 p-4 xl:sticky xl:top-3 xl:max-h-[calc(100vh-1.5rem)] xl:overflow-y-auto">
+            <ExplanationPanel model={model} explanation={explanation} parcelZM={z} units={units} advanced={advanced} />
+          </div>
+        </aside>
+      </main>
+
+      <footer className="border-t border-ink-700 px-4 py-3 text-[12px] leading-snug text-slate-400">
+        SkyLab is an educational model of one column of air. It is not a weather forecast and must not be used for navigation or safety decisions. Check official marine forecasts before sailing.
+      </footer>
+    </div>
+  )
+}
