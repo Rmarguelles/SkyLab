@@ -225,6 +225,12 @@ export function buildExplanation(model: ModelResult, parcelZM: number, u: UnitSy
       detail: `The parcel is buoyant here and could keep rising on its own to about ${fmtAlt(layer.topM, u)}.`,
       tone: 'good',
     }
+  } else if (layer !== null && lv.buoyancy <= 0 && layer.startM <= parcelZM + 40) {
+    development = {
+      answer: 'Yes — with the slightest nudge',
+      detail: `Lifted only a little, the parcel becomes lighter than its surroundings and could rise on its own to about ${fmtAlt(layer.topM, u)}.`,
+      tone: 'good',
+    }
   } else if (layer !== null && lv.buoyancy <= 0) {
     development = {
       answer: 'Only with more lifting',

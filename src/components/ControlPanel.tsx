@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { Children, type ReactNode } from 'react'
+import type { ControlKey } from '../learn/levels'
 import { relativeHumidity } from '../physics/moisture'
 import { cToF, compassPoint, deltaCToF, deltaFToC, fToC, hPaToInHg, ktToMph, ktToMs, mToFt, mphToKt, msToKt, ftToM } from '../physics/units'
 import {
@@ -20,9 +21,15 @@ interface Props {
   advanced: boolean
   /** In buoyant mode the lift height is decided by the physics, not the user. */
   naturalTopKm: number
+  /** Learn mode: show only these controls (plus `locked`). Omit to show everything. */
+  only?: ControlKey[] | null
+  /** Learn mode: controls that are visible for reference but cannot be changed. */
+  locked?: ControlKey[]
 }
 
-function Section({ title, children, badge }: { title: string; children: ReactNode; badge?: ReactNode }) {
+function Section({ title, children, badge, hidden }: { title: string; children: ReactNode; badge?: ReactNode; hidden?: boolean }) {
+  // A section with nothing visible inside it disappears entirely.
+  if (hidden || Children.toArray(children).length === 0) return null
   return (
     <section className="space-y-3 border-t border-ink-700 pt-3 first:border-t-0 first:pt-0">
       <h3 className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -34,7 +41,10 @@ function Section({ title, children, badge }: { title: string; children: ReactNod
   )
 }
 
-export function ControlPanel({ scenario: s, onChange, onMoistureUpdate, units, windUnit, advanced, naturalTopKm }: Props) {
+export function ControlPanel({ scenario: s, onChange, onMoistureUpdate, units, windUnit, advanced, naturalTopKm, only, locked }: Props) {
+  const isLocked = (k: ControlKey): boolean => locked?.includes(k) ?? false
+  const show = (k: ControlKey): boolean => !only || only.includes(k) || isLocked(k)
+  const lockNote = 'Held fixed in this level.'
   const us = units === 'us'
   const tUnit = us ? '°F' : '°C'
   const toT = (c: number) => (us ? cToF(c) : c)
@@ -62,12 +72,16 @@ export function ControlPanel({ scenario: s, onChange, onMoistureUpdate, units, w
   return (
     <div className="space-y-4">
       <Section title="Surface air">
+        {show('temp') && (
         <SliderControl
           label="Temperature"
           tip="Air temperature at the surface. Warmer air has room for more water vapor, so warming the air lowers its relative humidity even though no water was removed."
           value={toT(s.tempC)} min={toT(LIMITS.tempC.min)} max={toT(LIMITS.tempC.max)} step={tStep} unit={tUnit}
+          disabled={isLocked('temp')} note={isLocked('temp') ? lockNote : undefined}
           onChange={(v) => onMoistureUpdate(setTemperature(s, fromT(v)))}
         />
+        )}
+        {show('moistureMode') && (
         <div>
           <div className="mb-1.5 flex items-center gap-1.5 text-[13px] text-slate-200">
             Adjust moisture by
@@ -85,22 +99,28 @@ export function ControlPanel({ scenario: s, onChange, onMoistureUpdate, units, w
             ))}
           </div>
         </div>
+        )}
+        {show('dewPoint') && (
         <SliderControl
           label="Dew point"
           tip="The temperature this air would have to be cooled to for it to become saturated. It measures how much water vapor is actually in the air. It can never be higher than the air temperature."
           value={toT(s.dewPointC)} min={toT(LIMITS.dewPointC.min)} max={toT(s.tempC)} step={tStep} unit={tUnit}
-          disabled={s.moistureMode !== 'dewpoint'}
-          note={s.moistureMode !== 'dewpoint' ? 'Calculated from temperature and relative humidity.' : undefined}
+          disabled={s.moistureMode !== 'dewpoint' || isLocked('dewPoint')}
+          note={isLocked('dewPoint') ? lockNote : s.moistureMode !== 'dewpoint' ? 'Calculated from temperature and relative humidity.' : undefined}
           onChange={(v) => onMoistureUpdate(setDewPoint(s, fromT(v)))}
         />
+        )}
+        {show('rh') && (
         <SliderControl
           label="Relative humidity"
           tip="How full of water vapor the air is compared with the most it could hold at its present temperature. 100% means saturated. Truly 0% does not occur in real air, so the scale stops at 1%."
           value={rh} min={LIMITS.rh.min} max={100} step={1} unit="%" digits={0}
-          disabled={s.moistureMode !== 'rh'}
+          disabled={s.moistureMode !== 'rh' || isLocked('rh')}
           note={s.moistureMode !== 'rh' ? 'Calculated from temperature and dew point.' : undefined}
           onChange={(v) => onMoistureUpdate(setRelativeHumidity(s, v))}
         />
+        )}
+        {show('pressure') && (
         <SliderControl
           label="Sea-level pressure"
           tip="Pressure at the surface. Pressure higher up is not set here — it is calculated from the weight of the air above each level. Note that one pressure value cannot tell you the wind; wind comes from pressure differences between places."
@@ -108,9 +128,11 @@ export function ControlPanel({ scenario: s, onChange, onMoistureUpdate, units, w
           note={us ? `${hPaToInHg(s.pressureHpa).toFixed(2)} inHg` : undefined}
           onChange={(v) => set({ pressureHpa: v })}
         />
+        )}
       </Section>
 
       <Section title="Atmosphere">
+        {show('lapse') && (
         <SliderControl
           label={advanced ? 'Environmental lapse rate' : 'Atmospheric stability (lapse rate)'}
           tip="How quickly the surrounding air gets colder with height. A small value means a stable atmosphere that resists rising air. A large value means an unstable one. Compare it with how fast a rising parcel cools: about 9.8 °C/km when dry, roughly 4–7 °C/km inside a cloud."
@@ -118,9 +140,11 @@ export function ControlPanel({ scenario: s, onChange, onMoistureUpdate, units, w
           note={`Cooling with height: ${stabilityWord}.`}
           onChange={(v) => set({ lapseRate: fromLapse(v) })}
         />
+        )}
       </Section>
 
       <Section title="Lifting the parcel">
+        {show('lift') && (
         <SliderControl
           label="Parcel lifting height"
           tip="How high an outside force (a front, converging winds, rising terrain) carries the parcel. In buoyant mode this is not yours to choose: the parcel goes only as high as its own buoyancy takes it."
@@ -129,20 +153,23 @@ export function ControlPanel({ scenario: s, onChange, onMoistureUpdate, units, w
           note={buoyant ? 'Set by buoyancy in buoyant mode. Switch to forced lifting to choose a height.' : undefined}
           onChange={(v) => set({ liftHeightKm: fromH(v) })}
         />
+        )}
       </Section>
 
-      {advanced && (
+      {(advanced || only) && (
         <>
           <Section title="Surface heating">
+            {show('heating') && (
             <SliderControl
               label="Parcel warming from surface heating"
               tip="Sun-heated ground warms the air touching it, so a parcel can start a little warmer than the air around it. That head start is what launches a thermal. It adds heat but no water vapor."
               value={toDT(s.heatingExcessC)} min={0} max={toDT(LIMITS.heatingExcessC.max)} step={us ? 0.5 : 0.1} unit={tUnit}
               onChange={(v) => set({ heatingExcessC: fromDT(v) })}
             />
+            )}
           </Section>
 
-          <Section title="Temperature inversion">
+          <Section title="Temperature inversion" hidden={!show('inversion')}>
             <label className="flex items-center gap-2 text-[13px] text-slate-200">
               <input type="checkbox" className="h-4 w-4 accent-sky-500" checked={s.inversionEnabled} onChange={(e) => set({ inversionEnabled: e.target.checked })} />
               Add an inversion layer
@@ -181,15 +208,17 @@ export function ControlPanel({ scenario: s, onChange, onMoistureUpdate, units, w
           </Section>
 
           <Section title="Upper atmosphere">
+            {show('tropopause') && (
             <SliderControl
               label="Tropopause altitude"
               tip="The top of the weather layer. Above it, in the stratosphere, temperature stops falling and then rises with height, which makes it extremely stable. It is higher in warm tropical air (about 16 km) and lower in cold air (about 9 km)."
               value={toH(s.tropopauseKm)} min={toH(LIMITS.tropopauseKm.min)} max={toH(LIMITS.tropopauseKm.max)} step={us ? 1 : 0.5} unit={hUnit}
               onChange={(v) => set({ tropopauseKm: fromH(v) })}
             />
+            )}
           </Section>
 
-          <Section title="Moisture aloft" badge={<Provenance kind="input" />}>
+          <Section title="Moisture aloft" badge={<Provenance kind="input" />} hidden={!show('moistureAloft')}>
             <p className="text-[11px] leading-snug text-slate-400">
               Humidity of the surrounding air above the surface. Surface humidity cannot tell you this, so you set it. In this version it affects air density (buoyancy), whether capped cloud spreads into a layer, and the humidity graph.
             </p>
@@ -207,7 +236,7 @@ export function ControlPanel({ scenario: s, onChange, onMoistureUpdate, units, w
             ))}
           </Section>
 
-          <Section title="Wind" badge={<Provenance kind="input" />}>
+          <Section title="Wind" badge={<Provenance kind="input" />} hidden={!show('wind')}>
             <p className="text-[11px] leading-snug text-slate-400">
               These arrows are drawn exactly as you set them. SkyLab does not calculate wind: that needs pressure differences between places, which a single column of air does not have.
             </p>

@@ -21,6 +21,12 @@ temperature, LFC / EL / CAPE / CIN, forced versus buoyant lifting, cloud forms
 (fog, stratus, stratocumulus, cumulus, towering cumulus, cumulonimbus with
 anvil, layered forms from forced lifting).
 
+## Learn mode (done, brought forward from Phase 5)
+
+- Ten progressive levels, each introducing one idea and one or two controls, with model-checked goals, debrief, real-sky tip and optional quiz
+- Level unlocking and progress saved in local storage
+- Still to add as later phases land: levels for evaporation and downdrafts, sea and land breezes, fronts, wind and pressure patterns
+
 ## Phase 2 — Atmospheric stability and cloud behaviour (remaining)
 
 - Entraining parcel: mix in environmental air at an adjustable rate, replacing the fixed 25 % energy efficiency with a physical dilution

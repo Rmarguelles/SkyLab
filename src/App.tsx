@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AtmosphereCanvas } from './components/AtmosphereCanvas'
 import { ControlPanel } from './components/ControlPanel'
 import { ExplanationPanel } from './components/ExplanationPanel'
 import { InfoTip } from './components/InfoTip'
+import { LevelPanel } from './components/LevelPanel'
 import { ProfileCharts } from './components/ProfileCharts'
 import { Provenance } from './components/Provenance'
 import { buildExplanation } from './explain/explain'
+import { evaluateGoals, LEVELS } from './learn/levels'
+import { isUnlocked, loadProgress, nextLevelIndex, saveProgress, type Progress } from './learn/progress'
 import { cloudAt, runModel } from './physics/model'
 import { DEFAULT_SCENARIO, type MoistureUpdate } from './scenario/constraints'
 import { PRESETS } from './scenario/presets'
@@ -14,12 +17,13 @@ import type { SavedScenario, Scenario } from './scenario/types'
 import { fmtAlt, fmtTemp, type UnitSystem, type WindUnit } from './ui/format'
 
 type Mode = 'beginner' | 'advanced'
+type View = 'learn' | 'lab'
 
 const PREFS_KEY = 'skylab.prefs.v1'
-interface Prefs { units: UnitSystem; windUnit: WindUnit; mode: Mode }
+interface Prefs { units: UnitSystem; windUnit: WindUnit; mode: Mode; view: View }
 
 function loadPrefs(): Prefs {
-  const fallback: Prefs = { units: 'us', windUnit: 'kt', mode: 'beginner' }
+  const fallback: Prefs = { units: 'us', windUnit: 'kt', mode: 'beginner', view: 'learn' }
   try {
     const raw = localStorage.getItem(PREFS_KEY)
     if (!raw) return fallback
@@ -28,6 +32,7 @@ function loadPrefs(): Prefs {
       units: p.units === 'metric' ? 'metric' : 'us',
       windUnit: p.windUnit === 'mph' || p.windUnit === 'ms' ? p.windUnit : 'kt',
       mode: p.mode === 'advanced' ? 'advanced' : 'beginner',
+      view: p.view === 'lab' ? 'lab' : 'learn',
     }
   } catch {
     return fallback
@@ -63,13 +68,19 @@ export default function App() {
   const [units, setUnits] = useState<UnitSystem>(initialPrefs.units)
   const [windUnit, setWindUnit] = useState<WindUnit>(initialPrefs.windUnit)
   const [mode, setMode] = useState<Mode>(initialPrefs.mode)
-  const [scenario, setScenario] = useState<Scenario>(PRESETS[0].scenario)
-  const [presetId, setPresetId] = useState<string>(PRESETS[0].id)
+  const [view, setView] = useState<View>(initialPrefs.view)
+  const [progress, setProgress] = useState<Progress>(() => loadProgress())
+  const [levelIndex, setLevelIndex] = useState(() => nextLevelIndex(loadProgress()))
+  const [goalsDone, setGoalsDone] = useState<boolean[]>([])
+  const learning = view === 'learn'
+  const level = LEVELS[levelIndex]
+  const [scenario, setScenario] = useState<Scenario>(() => (initialPrefs.view === 'learn' ? LEVELS[nextLevelIndex(loadProgress())].start : PRESETS[0].scenario))
+  const [presetId, setPresetId] = useState<string>(initialPrefs.view === 'learn' ? '' : PRESETS[0].id)
   const [parcelZM, setParcelZM] = useState(0)
   const [playing, setPlaying] = useState(true)
   const [speed, setSpeed] = useState(1)
   const [expanded, setExpanded] = useState(false)
-  const [showDryParcel, setShowDryParcel] = useState(false)
+  const [showDryParcel, setShowDryParcel] = useState(() => initialPrefs.view === 'learn' && LEVELS[nextLevelIndex(loadProgress())].showDryParcel === true)
   const [showHumidity, setShowHumidity] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [saved, setSaved] = useState<SavedScenario[]>(() => loadSaved())
@@ -77,11 +88,11 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify({ units, windUnit, mode }))
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ units, windUnit, mode, view }))
     } catch {
       // Preferences are a convenience; ignore storage failures.
     }
-  }, [units, windUnit, mode])
+  }, [units, windUnit, mode, view])
 
   const model = useMemo(() => runModel(scenario), [scenario])
   const targetTopM = model.targetTopM
@@ -122,10 +133,29 @@ export default function App() {
   const cloud = useMemo(() => cloudAt(model, z), [model, z])
   const explanation = useMemo(() => buildExplanation(model, z, units), [model, z, units])
 
-  const applyScenario = useCallback((next: Scenario) => {
+  // ---- Learn mode: goals are checked against the model and stay ticked once met ----
+  useEffect(() => {
+    if (!learning) return
+    const now = evaluateGoals(level, scenario, z, model)
+    setGoalsDone((prev) => (now.some((ok, i) => ok && !prev[i]) ? now.map((ok, i) => ok || prev[i] === true) : prev))
+  }, [learning, level, scenario, z, model])
+  const levelComplete = learning && level.goals.every((_, i) => goalsDone[i])
+  useEffect(() => {
+    if (!levelComplete || progress.completed.includes(level.id)) return
+    const next = { ...progress, completed: [...progress.completed, level.id] }
+    setProgress(next)
+    saveProgress(next)
+  }, [levelComplete, level, progress])
+
+  const applyScenario = (next: Scenario) => {
+    // Moving the lifting-height slider carries the parcel with it.
+    if (next.liftMode === 'forced' && scenario.liftMode === 'forced' && next.liftHeightKm !== scenario.liftHeightKm) {
+      setPlaying(false)
+      setParcelZM(next.liftHeightKm * 1000)
+    }
     setScenario(next)
     setPresetId('')
-  }, [])
+  }
 
   const onMoistureUpdate = (update: MoistureUpdate) => {
     const cooledToSaturation = update.saturated && update.scenario.tempC < scenario.tempC
@@ -148,6 +178,21 @@ export default function App() {
     setPlaying(true)
   }
 
+  const startLevel = (index: number) => {
+    const next = LEVELS[index]
+    setLevelIndex(index)
+    setGoalsDone([])
+    setShowDryParcel(next.showDryParcel === true)
+    setExpanded(false)
+    loadScenario(next.start)
+  }
+  const switchView = (next: View) => {
+    if (next === view) return
+    setView(next)
+    if (next === 'learn') startLevel(levelIndex)
+    else loadScenario(scenario)
+  }
+
   const onPlayPause = () => {
     if (playing) setPlaying(false)
     else {
@@ -156,7 +201,8 @@ export default function App() {
     }
   }
 
-  const advanced = mode === 'advanced'
+  const advanced = learning ? level.controls === 'all' : mode === 'advanced'
+  const canToggleLift = !learning || level.controls === 'all' || level.controls.includes('liftMode')
   const preset = PRESETS.find((p) => p.id === presetId)
   const canMove = targetTopM > 0
   const ariaLabel =
@@ -173,6 +219,9 @@ export default function App() {
           </h1>
           <p className="text-xs text-slate-400">Change the air. Watch what happens. Understand why.</p>
         </div>
+        <Segmented label="Mode" value={view} onChange={switchView}
+          options={[{ value: 'learn', label: 'Learn (levels)' }, { value: 'lab', label: 'Free Lab' }]} />
+        {!learning && (
         <label className="flex items-center gap-2 text-[13px] text-slate-300">
           Teaching scenario
           <select
@@ -189,8 +238,11 @@ export default function App() {
             ))}
           </select>
         </label>
+        )}
+        {!learning && (
         <Segmented label="Interface mode" value={mode} onChange={setMode}
           options={[{ value: 'beginner', label: 'Beginner' }, { value: 'advanced', label: 'Advanced' }]} />
+        )}
         <Segmented label="Units" value={units} onChange={setUnits}
           options={[{ value: 'us', label: '°F · ft' }, { value: 'metric', label: '°C · m' }]} />
         <label className="flex items-center gap-1.5 text-[13px] text-slate-300">
@@ -203,7 +255,37 @@ export default function App() {
         </label>
       </header>
 
-      {preset && (
+      {learning && (
+        <nav aria-label="Levels" className="flex flex-wrap items-center gap-1.5 border-b border-ink-700 bg-ink-850 px-4 py-2">
+          {LEVELS.map((l, i) => {
+            const done = progress.completed.includes(l.id)
+            const open = isUnlocked(i, progress)
+            const current = i === levelIndex
+            return (
+              <button
+                key={l.id} type="button" disabled={!open} onClick={() => startLevel(i)}
+                aria-current={current ? 'step' : undefined}
+                title={open ? l.title : 'Finish the previous level to unlock'}
+                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] ${current ? 'border-sky-400 bg-sky-600 font-semibold text-white' : done ? 'border-emerald-500/60 text-emerald-200 hover:bg-ink-700' : open ? 'border-ink-600 text-slate-200 hover:bg-ink-700' : 'cursor-not-allowed border-ink-700 text-slate-500'}`}
+              >
+                <span aria-hidden="true">{done ? '✓' : open ? i + 1 : '🔒'}</span>
+                <span className={current ? '' : 'hidden md:inline'}>{l.title}</span>
+                <span className="sr-only">{done ? ' (completed)' : open ? '' : ' (locked)'}</span>
+              </button>
+            )
+          })}
+          {!progress.unlockAll && progress.completed.length < LEVELS.length && (
+            <button
+              type="button" className="ml-auto text-[12px] text-slate-400 underline hover:text-slate-200"
+              onClick={() => { const next = { ...progress, unlockAll: true }; setProgress(next); saveProgress(next) }}
+            >
+              Unlock all levels
+            </button>
+          )}
+        </nav>
+      )}
+
+      {!learning && preset && (
         <div className="border-b border-ink-700 bg-ink-850 px-4 py-2 text-[13px] text-slate-200">
           <span className="mr-2 rounded bg-sky-900/70 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-200">Teaching scenario</span>
           <span className="font-semibold text-white">{preset.name}.</span> {preset.summary}{' '}
@@ -244,9 +326,13 @@ export default function App() {
                 <span className="ml-auto flex items-center gap-1.5 text-[13px] text-slate-300">
                   Lifting
                   <InfoTip align="right" text="Forced: something else carries the parcel upward (a front, converging winds, terrain) whether or not it is buoyant. Buoyant: nothing pushes it — it rises only while it is lighter than the surrounding air, and stops where it is not. A parcel raised by force has not shown that it could get there by itself." />
-                  <Segmented label="Lifting mode" value={scenario.liftMode}
+{canToggleLift ? (
+                                    <Segmented label="Lifting mode" value={scenario.liftMode}
                     onChange={(v) => { applyScenario({ ...scenario, liftMode: v }); setParcelZM(0); setPlaying(true) }}
                     options={[{ value: 'forced', label: 'Forced' }, { value: 'buoyant', label: 'Buoyant' }]} />
+                  ) : (
+                    <span className="rounded-md border border-ink-600 bg-ink-900 px-2.5 py-1 font-semibold text-white">{scenario.liftMode === 'forced' ? 'Forced' : 'Buoyant'}</span>
+                  )}
                 </span>
               </div>
               <div className="flex items-center gap-3">
@@ -257,10 +343,12 @@ export default function App() {
                 />
                 <span className="w-24 shrink-0 text-right text-[13px] font-semibold tabular-nums text-white">{fmtAlt(z, units)}</span>
               </div>
-              {!canMove && (
+              {!canMove && (!learning || scenario.liftMode === 'buoyant' || level.controls === 'all' || level.controls.includes('lift')) && (
                 <p className="text-[12px] leading-snug text-amber-200">
                   {scenario.liftMode === 'buoyant'
-                    ? 'The parcel is not lighter than the surrounding air, so in buoyant mode it stays at the surface. Add surface heating (Advanced), make the atmosphere less stable, or switch to forced lifting.'
+                    ? learning
+                      ? 'The parcel is not lighter than the surrounding air yet, so it stays at the surface.'
+                      : 'The parcel is not lighter than the surrounding air, so in buoyant mode it stays at the surface. Add surface heating (Advanced), make the atmosphere less stable, or switch to forced lifting.'
                     : 'Lifting height is 0. Raise “Parcel lifting height” to lift the parcel.'}
                 </p>
               )}
@@ -285,12 +373,23 @@ export default function App() {
         </div>
 
         {/* ---------- Controls ---------- */}
-        <aside aria-label="Environmental controls" className="order-2 lg:order-1">
+        <aside aria-label={learning ? 'Level and controls' : 'Environmental controls'} className={`lg:order-1 ${learning ? 'order-first' : 'order-2'}`}>
           <div className="thin-scroll rounded-lg border border-ink-700 bg-ink-850 p-3 lg:sticky lg:top-3 lg:max-h-[calc(100vh-1.5rem)] lg:overflow-y-auto">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-white">Environment</h2>
-              <button type="button" className={btn} onClick={() => loadScenario(DEFAULT_SCENARIO)}>Reset</button>
-            </div>
+            {learning ? (
+              <>
+                <LevelPanel
+                  key={level.id} level={level} index={levelIndex} total={LEVELS.length} goalsDone={goalsDone} units={units}
+                  hasNext={levelIndex < LEVELS.length - 1}
+                  onNext={() => startLevel(levelIndex + 1)} onRestart={() => startLevel(levelIndex)} onOpenLab={() => switchView('lab')}
+                />
+                <h3 className="mb-3 mt-4 border-t border-ink-700 pt-3 text-sm font-semibold text-white">Your controls</h3>
+              </>
+            ) : (
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-white">Environment</h2>
+                <button type="button" className={btn} onClick={() => loadScenario(DEFAULT_SCENARIO)}>Reset</button>
+              </div>
+            )}
             {notice && (
               <div role="status" className="mb-3 rounded-md border border-amber-400/50 bg-amber-500/10 p-2.5 text-[12px] leading-snug text-amber-100">
                 {notice}
@@ -299,13 +398,15 @@ export default function App() {
             <ControlPanel
               scenario={scenario} onChange={applyScenario} onMoistureUpdate={onMoistureUpdate}
               units={units} windUnit={windUnit} advanced={advanced} naturalTopKm={model.stability.naturalTopM / 1000}
+              only={learning && level.controls !== 'all' ? level.controls : null} locked={learning ? level.locked : undefined}
             />
-            {!advanced && (
+            {!advanced && !learning && (
               <p className="mt-3 border-t border-ink-700 pt-3 text-[12px] leading-snug text-slate-400">
                 Beginner mode shows the essentials. Switch to <button type="button" className="font-semibold text-sky-300 underline" onClick={() => setMode('advanced')}>Advanced</button> for surface heating, inversions, the tropopause, moisture aloft and wind.
               </p>
             )}
 
+            {!learning && (
             <section className="mt-4 space-y-2 border-t border-ink-700 pt-3">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Saved experiments</h3>
               <form
@@ -338,6 +439,7 @@ export default function App() {
                 </ul>
               )}
             </section>
+            )}
           </div>
         </aside>
 

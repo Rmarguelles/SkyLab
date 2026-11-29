@@ -9,6 +9,10 @@ It is written for beginners, especially sailors interested in coastal weather
 around Galveston, Texas. It is a teaching tool, **not a forecast**, and must not
 be used for navigation or safety decisions.
 
+It opens in **Learn mode**: ten game-like levels that start with a single idea
+(warm air rises) and add one variable at a time until you can build any sky
+you like. The **Free Lab** has every control available from the start.
+
 This repository currently contains **Phase 1** (the working atmospheric
 laboratory) plus the parts of Phase 2 that the physics needed anyway
 (inversions, buoyancy, several cloud forms). See [ROADMAP.md](ROADMAP.md).
@@ -38,7 +42,33 @@ Then open the address Vite prints (normally http://localhost:5173).
 Everything runs in the browser. There is no backend, account or weather API.
 Saved experiments and preferences are kept in the browser's local storage.
 
-## Using it
+## Learn mode (levels)
+
+Each level introduces one idea, shows only the one or two controls it needs,
+and sets a mission. Goals are checked against what the physics model actually
+produces (a cloud base below 500 m, a parcel warmer than its surroundings, an
+anvil at the tropopause) — never against slider positions. Finishing a level
+shows why it worked, what it means in a real sky, and an optional question,
+then unlocks the next. Progress is kept in the browser; "Unlock all levels"
+opens everything.
+
+| # | Level | New idea | Controls introduced |
+|---|---|---|---|
+| 1 | Warm air rises | Heated air is lighter and floats up | Surface heating |
+| 2 | Rising air cools | Pressure falls with height; expansion cools | Lifting height |
+| 3 | The invisible water | Humidity, dew point, saturation, fog | Temperature |
+| 4 | Where the cloud begins | Cloud base (condensation level) | Dew point |
+| 5 | The hidden heat | Latent heat and the slower in-cloud cooling rate | Dry-parcel comparison |
+| 6 | Stable or unstable? | Parcel versus surrounding air | Lapse rate |
+| 7 | Pushed, or floating? | Forced lifting and the level of free convection | Lifting mode |
+| 8 | The lid | Temperature inversions | Inversion strength and height |
+| 9 | Grow a thunderstorm | Moisture + instability + a trigger; the tropopause | Several together |
+| 10 | Read the sky | Build fog, cumulus, stratocumulus and cumulonimbus | Everything |
+
+Levels are data in `src/learn/levels.ts`. A test proves every goal is
+reachable by the model and that no level starts already solved.
+
+## Using the Free Lab
 
 - **Teaching scenario** (top bar): eight illustrative, physically consistent
   starting points. They are not observations of real weather.
@@ -76,6 +106,7 @@ src/
     clouds.ts       Cloud-form classification from model output
     model.ts        Scenario in → everything the UI needs out
     __tests__/      Vitest suites
+  learn/        The level sequence (ideas, missions, goal checks, quizzes) and progress storage
   scenario/     Scenario type, input limits and coupling rules, presets, local storage
   explain/      Plain-English narration built from the live numbers
   components/   React UI: canvas visualization, controls, charts, explanation
@@ -191,7 +222,7 @@ idealised parcel.
 
 ## Tests
 
-`npm test` runs 55 tests covering, among others:
+`npm test` runs 97 tests covering, among others:
 
 - pressure decreases with altitude and matches the Standard Atmosphere;
 - unsaturated rising air cools at about 9.8 °C/km and sinking air warms by compression;
@@ -202,6 +233,7 @@ idealised parcel.
 - environmental stability changes parcel buoyancy;
 - a strong inversion limits naturally buoyant ascent, and forced lifting is distinguished from it;
 - each preset produces the cloud it describes;
+- every learning level starts unsolved and every goal can be reached;
 - unit conversions, input limits, and the temperature/dew point/humidity coupling (including cooling below the dew point).
 
 ## References
