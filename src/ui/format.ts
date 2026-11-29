@@ -53,3 +53,8 @@ export function fmtWind(kt: number, dirDeg: number, w: WindUnit): string {
 }
 
 export const fmtPercent = (v: number, digits = 0): string => `${v.toFixed(digits)}%`
+
+/** A wind speed given in knots, shown in the chosen unit. */
+export function fmtWindSpeed(kt: number, w: WindUnit): string {
+  return `${Math.round(toDisplayWind(kt, w))} ${windUnitLabel[w]}`
+}

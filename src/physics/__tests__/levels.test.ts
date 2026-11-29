@@ -46,3 +46,33 @@ describe('level 1 stays simple', () => {
     }
   })
 })
+
+import { computeWind, evaluateWindGoals, TOGETHER_LEVELS, WIND_LEVELS } from '../../learn/windLevels'
+
+describe('wind and combined levels', () => {
+  const all = [...WIND_LEVELS, ...TOGETHER_LEVELS]
+  it('has ids unique across every track', () => {
+    const ids = [...LEVELS.map((l) => l.id), ...all.map((l) => l.id)]
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+  describe.each(all.map((l) => [l.title, l] as const))('%s', (_title, level) => {
+    it('is not already complete at the start', () => {
+      const start = evaluateWindGoals(level, level.start)
+      expect(start.every(Boolean)).toBe(false)
+      expect(start[start.length - 1]).toBe(false)
+    })
+    it('has goals the wind model can actually reach', () => {
+      level.goals.forEach((goal, i) => {
+        if (goal.ask) {
+          expect(goal.ask.correct).toBeLessThan(goal.ask.options.length)
+          return
+        }
+        expect(evaluateWindGoals(level, { ...level.start, ...goal.demo })[i], `goal "${goal.id}"`).toBe(true)
+      })
+    })
+    it('only exposes controls that exist', () => {
+      for (const key of level.controls) expect(key in level.start).toBe(true)
+      expect(computeWind(level.start, level.scene).state).toBe(level.start)
+    })
+  })
+})

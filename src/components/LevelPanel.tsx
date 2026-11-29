@@ -1,13 +1,34 @@
 import { useState } from 'react'
-import type { Level } from '../learn/levels'
-import type { UnitSystem } from '../ui/format'
+import type { Quiz } from '../learn/levels'
+import type { UnitSystem, WindUnit } from '../ui/format'
+
+/** What the panel needs from a level, whichever track it belongs to. */
+export interface LevelCard {
+  id: string
+  title: string
+  concept: string
+  intro: string[]
+  goals: Array<{
+    id: string
+    text: (u: UnitSystem, w: WindUnit) => string
+    ask?: { options: string[]; correct: number; because: string }
+  }>
+  debrief: string
+  skyTip: string
+  quiz: Quiz
+}
 
 interface Props {
-  level: Level
+  level: LevelCard
   index: number
   total: number
   goalsDone: boolean[]
   units: UnitSystem
+  windUnit?: WindUnit
+  /** Called when a question goal is answered correctly. */
+  onAnswer?: (goalIndex: number) => void
+  /** Label for the button shown after the final level of a track. */
+  finishLabel?: string
   hasNext: boolean
   onNext: () => void
   onRestart: () => void
@@ -15,8 +36,9 @@ interface Props {
 }
 
 /** The mission card for one level: the idea, the goals, and the debrief. */
-export function LevelPanel({ level, index, total, goalsDone, units, hasNext, onNext, onRestart, onOpenLab }: Props) {
+export function LevelPanel({ level, index, total, goalsDone, units, windUnit = 'kt', onAnswer, finishLabel, hasNext, onNext, onRestart, onOpenLab }: Props) {
   const [answer, setAnswer] = useState<number | null>(null)
+  const [wrong, setWrong] = useState<Record<string, number>>({})
   const complete = level.goals.every((_, i) => goalsDone[i])
   const nextGoal = level.goals.findIndex((_, i) => !goalsDone[i])
   const quiz = level.quiz
@@ -52,9 +74,29 @@ export function LevelPanel({ level, index, total, goalsDone, units, hasNext, onN
                 >
                   {done ? '✓' : i + 1}
                 </span>
-                <span className={done ? 'text-slate-400' : current ? 'font-medium text-white' : 'text-slate-300'}>
-                  {g.text(units)}
+                <span className={`min-w-0 flex-1 ${done ? 'text-slate-400' : current ? 'font-medium text-white' : 'text-slate-300'}`}>
+                  {g.text(units, windUnit)}
                   <span className="sr-only">{done ? ' (done)' : ''}</span>
+                  {g.ask && (current || done) && (
+                    <span className="mt-2 block space-y-1.5 font-normal">
+                      {!done && <span className="block text-[12px] font-semibold uppercase tracking-wide text-sky-300">What happens next?</span>}
+                      {g.ask.options.map((opt, k) => {
+                        const isWrong = wrong[g.id] === k && !done
+                        const isRight = done && k === g.ask!.correct
+                        return (
+                          <button
+                            key={k} type="button" disabled={done}
+                            onClick={() => (k === g.ask!.correct ? onAnswer?.(i) : setWrong((w) => ({ ...w, [g.id]: k })))}
+                            className={`block w-full rounded-md border px-2.5 py-1.5 text-left text-[13px] text-slate-100 ${isRight ? 'border-emerald-400 bg-emerald-500/20' : isWrong ? 'border-rose-400 bg-rose-500/15' : done ? 'border-ink-600 opacity-60' : 'border-ink-600 hover:bg-ink-700'}`}
+                          >
+                            {isRight ? '✓ ' : isWrong ? '✗ ' : ''}{opt}
+                          </button>
+                        )
+                      })}
+                      {!done && wrong[g.id] !== undefined && <span className="block text-[13px] text-rose-200">Not that one — look at the barometer, the wind and the sky again.</span>}
+                      {done && <span className="block text-[13px] leading-snug text-slate-200">{g.ask.because}</span>}
+                    </span>
+                  )}
                 </span>
               </li>
             )
@@ -102,7 +144,7 @@ export function LevelPanel({ level, index, total, goalsDone, units, hasNext, onN
             </button>
           ) : (
             <button type="button" onClick={onOpenLab} className="w-full rounded-md bg-emerald-500 px-3 py-2 text-[14px] font-bold text-ink-950 hover:bg-emerald-400">
-              You finished every level — open the Free Lab →
+              {finishLabel ?? 'You finished every level — open the Free Lab →'}
             </button>
           )}
         </section>

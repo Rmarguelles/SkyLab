@@ -25,7 +25,11 @@ anvil, layered forms from forced lifting).
 
 - Ten progressive levels, each introducing one idea and one or two controls, with model-checked goals, debrief, real-sky tip and optional quiz
 - Level unlocking and progress saved in local storage
-- Still to add as later phases land: levels for evaporation and downdrafts, sea and land breezes, fronts, wind and pressure patterns
+- Wind track (7 levels) with its own physics module and four scenes: pressure map, coast cross-section, cold front, storm outflow
+- Sky + Wind track (3 levels) linking the cloud model to the wind scenes
+- Still to add: curved flow around lows and highs on a movable map, veering and backing as a low passes, tide and wind-against-current, warm fronts, fog advection with wind, a free-play wind lab
+
+Note: the wind scenes cover much of what Phase 4 (Coastal Weather Lab) describes. Phase 4 now means turning them into an open sandbox with a map of the upper Texas coast.
 
 ## Phase 2 — Atmospheric stability and cloud behaviour (remaining)
 

@@ -9,9 +9,15 @@ It is written for beginners, especially sailors interested in coastal weather
 around Galveston, Texas. It is a teaching tool, **not a forecast**, and must not
 be used for navigation or safety decisions.
 
-It opens in **Learn mode**: ten game-like levels that start with a single idea
-(warm air rises) and add one variable at a time until you can build any sky
-you like. The **Free Lab** has every control available from the start.
+It opens in **Learn mode**, a game-like sequence of levels in three tracks:
+
+- **Clouds** (10 levels): from "warm air rises" to building any sky you like.
+- **Wind** (7 levels): why wind blows, why it turns, friction and gusts, sea and
+  land breezes, a cold-front passage, and thunderstorm gust fronts.
+- **Sky + Wind** (3 levels): how the two connect, ending with "what happens
+  next?" situations a sailor meets. Unlocks when both other tracks are done.
+
+The **Free Lab** has every cloud-model control available from the start.
 
 This repository currently contains **Phase 1** (the working atmospheric
 laboratory) plus the parts of Phase 2 that the physics needed anyway
@@ -65,8 +71,29 @@ opens everything.
 | 9 | Grow a thunderstorm | Moisture + instability + a trigger; the tropopause | Several together |
 | 10 | Read the sky | Build fog, cumulus, stratocumulus and cumulonimbus | Everything |
 
-Levels are data in `src/learn/levels.ts`. A test proves every goal is
-reachable by the model and that no level starts already solved.
+### Wind track
+
+| # | Level | New idea | Picture |
+|---|---|---|---|
+| 1 | Pressure makes wind | Pressure differences push air; closer isobars, stronger wind | Pressure map |
+| 2 | Why the wind turns | Coriolis effect and Buys Ballot's law | Pressure map |
+| 3 | The drag of the surface | Friction slows and backs the wind; gusts veer | Pressure map |
+| 4 | The sea breeze | Daytime heating of land drives an onshore circulation | Coast cross-section |
+| 5 | The land breeze | Night-time cooling reverses it, more weakly | Coast cross-section |
+| 6 | A cold front arrives | The order of pressure, wind, temperature and sky changes | Front cross-section and barometer trace |
+| 7 | The storm's gust front | Cold outflow outruns the rain | Storm cross-section |
+
+### Sky + Wind track
+
+| # | Level | Connection |
+|---|---|---|
+| 1 | Clouds that mark the breeze | The sea breeze's rising branch makes a cumulus line only if the cloud base is low enough |
+| 2 | The storm's cold breath | The cloud model decides whether a storm forms; the dryness below it sets how fast the gust front travels |
+| 3 | What happens next? | Three observed situations; choose what the weather will do |
+
+Levels are data in `src/learn/levels.ts` and `src/learn/windLevels.ts`. Tests
+prove every goal is reachable by the models and that no level starts already
+solved.
 
 ## Using the Free Lab
 
@@ -105,6 +132,7 @@ src/
     stability.ts    Buoyancy, LFC, EL, CAPE, CIN, unassisted ascent
     clouds.ts       Cloud-form classification from model output
     model.ts        Scenario in → everything the UI needs out
+    wind.ts         Wind: pressure-gradient and geostrophic wind, surface friction, breezes, outflow, conceptual front
     __tests__/      Vitest suites
   learn/        The level sequence (ideas, missions, goal checks, quizzes) and progress storage
   scenario/     Scenario type, input limits and coupling rules, presets, local storage
@@ -174,6 +202,27 @@ improved without rewriting the UI.
   (see approximations below). This is how an inversion or the tropopause caps
   a cloud in the model.
 
+### Wind (Wind track only)
+
+The cloud model is one column of air and cannot produce wind. The wind levels
+use a separate module, `physics/wind.ts`, in which each scene supplies only the
+horizontal difference it needs.
+
+| Quantity | How it is obtained | Status |
+|---|---|---|
+| Pressure-gradient force | `Δp / (ρ Δx)` | Calculated |
+| Wind aloft | Geostrophic balance, `V = PGF / f`, `f = 2Ω sin φ`, low pressure on the left (Northern Hemisphere) | Calculated |
+| Surface wind | Guldberg–Mohn balance with linear drag `k`: speed `PGF / √(f² + k²)`, turned toward low pressure by `atan(k/f)`; `k` differs for sea and land | Approximation. It gives the right direction of the effect but loses less speed than real surface winds do |
+| Sea / land breeze speed | Density-current scaling `0.5 √(g H ΔT / T)` | Approximation |
+| Breeze depth `H`; whether an opposing wind holds the breeze off | Simple rules | Heuristic |
+| Gust-front speed | Density-current scaling `0.7 √(g h ΔT / T)`, outflow 1 km deep | Approximation; not a gust forecast |
+| Evaporative cooling of outflow | Temperature minus wet-bulb temperature (Stull 2011) | Approximation, an upper bound |
+| Cold-front passage | Scripted typical sequence with illustrative numbers | Conceptual, not calculated |
+
+Not modelled: curved flow around lows and highs, changing weather systems, the
+turning of a sea breeze through the day, coastline shape, terrain, waves, and
+actual gust speeds.
+
 ### Cloud form
 
 Cloud **base and top are calculated**. The **name** (cumulus, stratocumulus,
@@ -202,15 +251,18 @@ an illustrative classification.
 SkyLab is a **one-dimensional** model: one column of still air and one
 idealised parcel.
 
-- No horizontal motion. It cannot simulate real three-dimensional circulation,
-  convergence, fronts, sea breezes or wind shear effects on storms.
+- The cloud model has no horizontal motion. It cannot simulate real
+  three-dimensional circulation, convergence or wind shear effects on storms.
+  The Wind track's sea breeze, front and outflow are separate simplified
+  models (see above), not a simulation of the atmosphere.
 - No turbulence and no entrainment: the parcel does not mix with drier
   surrounding air, so real cloud tops are usually lower and real clouds less
   buoyant than parcel theory predicts. CAPE values are upper bounds.
-- **Wind is not calculated.** A single pressure value cannot determine wind
-  speed or direction; that needs horizontal pressure differences, the Earth's
-  rotation and friction. The wind arrows are drawn exactly as the user sets
-  them and are labelled as such.
+- **In the cloud model and Free Lab, wind is not calculated.** A single pressure
+  value cannot determine wind speed or direction; that needs horizontal
+  pressure differences, the Earth's rotation and friction. Those arrows are
+  drawn exactly as the user sets them and are labelled as such. Calculated
+  wind exists only in the Wind track, from the pressure pattern you set there.
 - No ice, rain, hail, lightning, downdrafts or gust fronts yet. When added
   (Phase 3) they will be labelled conceptual; SkyLab will not predict rainfall
   amounts, flash rates, gust speeds or storm severity.
@@ -222,7 +274,7 @@ idealised parcel.
 
 ## Tests
 
-`npm test` runs 97 tests covering, among others:
+`npm test` runs 147 tests covering, among others:
 
 - pressure decreases with altitude and matches the Standard Atmosphere;
 - unsaturated rising air cools at about 9.8 °C/km and sinking air warms by compression;
@@ -233,7 +285,8 @@ idealised parcel.
 - environmental stability changes parcel buoyancy;
 - a strong inversion limits naturally buoyant ascent, and forced lifting is distinguished from it;
 - each preset produces the cloud it describes;
-- every learning level starts unsolved and every goal can be reached;
+- every learning level in all three tracks starts unsolved and every goal can be reached;
+- wind: geostrophic speed and direction, friction slowing and backing the wind, Buys Ballot's law, sea and land breezes, outflow speed and arrival, wet-bulb cooling;
 - unit conversions, input limits, and the temperature/dew point/humidity coupling (including cooling below the dew point).
 
 ## References
@@ -242,5 +295,8 @@ idealised parcel.
 - Bolton, D., 1980: The computation of equivalent potential temperature. *Mon. Wea. Rev.*, **108**, 1046–1053.
 - American Meteorological Society, *Glossary of Meteorology* (moist-adiabatic lapse rate, virtual temperature, CAPE, CIN).
 - Wallace, J. M., and P. V. Hobbs, 2006: *Atmospheric Science: An Introductory Survey*, 2nd ed.
+- Holton, J. R., and G. J. Hakim, 2013: *An Introduction to Dynamic Meteorology*, 5th ed. (geostrophic balance; Guldberg–Mohn friction).
+- Simpson, J. E., 1994: *Sea Breeze and Local Winds*; 1997: *Gravity Currents*, 2nd ed.
+- Stull, R., 2011: Wet-bulb temperature from relative humidity and air temperature. *J. Appl. Meteor. Climatol.*, **50**, 2267–2269.
 - ICAO, 1993: *Manual of the ICAO Standard Atmosphere* (Doc 7488).
 - World Meteorological Organization, *International Cloud Atlas*.

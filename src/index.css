@@ -54,3 +54,8 @@ input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
 .thin-scroll { scrollbar-width: thin; scrollbar-color: var(--color-ink-600) transparent; }
+
+/* Moving streaks that show wind direction and (by their pace) its strength. */
+@keyframes wind-streak { to { stroke-dashoffset: -64; } }
+.wind-streak { stroke-dasharray: 22 42; animation: wind-streak linear infinite; }
+@media (prefers-reduced-motion: reduce) { .wind-streak { animation: none; } }
