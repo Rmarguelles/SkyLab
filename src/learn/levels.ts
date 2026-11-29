@@ -24,6 +24,8 @@ export interface GoalContext {
   /** Parcel and environment state at that height. */
   parcel: ParcelLevel
   cloud: CloudDiagnosis
+  /** The cloud this atmosphere ends up with once the parcel has gone as far as it will. */
+  finalCloud: CloudDiagnosis
 }
 
 export interface Goal {
@@ -32,7 +34,40 @@ export interface Goal {
   check: (c: GoalContext) => boolean
   /** A change that achieves this goal (used by the tests to prove it is reachable). */
   demo: Partial<Scenario>
+  /** Progressively more explicit help, shown one at a time on request. */
+  hints?: string[]
+  /** A question goal: completed by choosing the right answer instead of by the model. */
+  ask?: { options: string[]; correct: number; because: string }
 }
+
+/** One requirement of a cloud "recipe", checked live against the model. */
+export interface Ingredient {
+  label: string
+  ok: (c: GoalContext) => boolean
+  /** What to change when this ingredient is missing. */
+  tip: string
+}
+
+/** The reward for finishing a level. */
+export interface Unlock {
+  kind: 'variable' | 'cloud' | 'tool'
+  name: string
+  /** One sentence: what it is. */
+  summary: string
+  /** What changing it does. */
+  effects: string[]
+}
+
+/** Pieces of on-screen information that are revealed gradually. */
+export type HudKey =
+  | 'pressure' | 'humidity' | 'lcl' | 'cloudForm' | 'cooling' | 'graph' | 'compare' | 'envTemp' | 'density'
+  | 'development' | 'stability' | 'inversion' | 'rhGraph' | 'tropopause' | 'freezing' | 'stratosphere'
+  | 'lclCompare' | 'wind'
+
+export const ALL_HUD: HudKey[] = [
+  'pressure', 'humidity', 'lcl', 'cloudForm', 'cooling', 'graph', 'compare', 'envTemp', 'density', 'development',
+  'stability', 'inversion', 'rhGraph', 'tropopause', 'freezing', 'stratosphere', 'lclCompare', 'wind',
+]
 
 export interface Quiz {
   question: string
@@ -60,14 +95,19 @@ export interface Level {
   skyTip: string
   quiz: Quiz
   showDryParcel?: boolean
+  /** On-screen information first shown in this level (it stays on in later levels). */
+  reveals?: HudKey[]
+  unlock?: Unlock
+  /** Live checklist of what this cloud needs. */
+  recipe?: Ingredient[]
 }
 
-const make = (o: Partial<Scenario>): Scenario => ({ ...DEFAULT_SCENARIO, ...o })
-const preset = (id: string): Scenario => PRESETS.find((p) => p.id === id)!.scenario
-const atTop = (c: GoalContext): boolean => c.zM >= c.model.targetTopM - 60
+export const make = (o: Partial<Scenario>): Scenario => ({ ...DEFAULT_SCENARIO, ...o })
+export const preset = (id: string): Scenario => PRESETS.find((p) => p.id === id)!.scenario
+export const atTop = (c: GoalContext): boolean => c.zM >= c.model.targetTopM - 60
 
 /** A sun-stirred layer of air under a lid: the classic setting for a thermal. */
-const SUNNY_DAY: Partial<Scenario> = {
+export const SUNNY_DAY: Partial<Scenario> = {
   liftMode: 'buoyant', inversionEnabled: true, lowLevelLapseLinked: false, lowLevelLapse: 9.5,
 }
 
@@ -436,9 +476,18 @@ export const LEVELS: Level[] = [
   },
 ]
 
-/** Evaluate every goal of a level against the current state. */
+/** Evaluate every goal of a level against the current state (question goals are always false here). */
 export function evaluateGoals(level: Level, scenario: Scenario, zM: number, model: ModelResult = runModel(scenario)): boolean[] {
+  const ctx = goalContext(scenario, zM, model)
+  return level.goals.map((g) => (g.ask ? false : g.check(ctx)))
+}
+
+export function goalContext(scenario: Scenario, zM: number, model: ModelResult = runModel(scenario)): GoalContext {
   const z = Math.min(zM, model.targetTopM)
-  const ctx: GoalContext = { scenario, model, zM: z, parcel: parcelAt(model, z), cloud: cloudAt(model, z) }
-  return level.goals.map((g) => g.check(ctx))
+  return {
+    scenario, model, zM: z,
+    parcel: parcelAt(model, z),
+    cloud: cloudAt(model, z),
+    finalCloud: cloudAt(model, model.targetTopM),
+  }
 }

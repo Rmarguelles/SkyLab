@@ -101,6 +101,7 @@ export interface WindGoal {
   demo: Partial<WindState>
   /** A question goal: completed by choosing the right answer instead of by the model. */
   ask?: { options: string[]; correct: number; because: string }
+  hints?: string[]
   /** Scene and state to show while this goal is the current one (question goals). */
   show?: { scene: WindScene; state: Partial<WindState> }
 }
@@ -518,6 +519,31 @@ export const TOGETHER_LEVELS: WindLevel[] = [
     },
   },
 ]
+
+/** Help for the wind goals, keyed by goal id within its level. */
+const WIND_HINTS: Record<string, string[]> = {
+  'w-pressure-makes-wind/breeze': ['Raise “Pressure difference” a little. Around 2.5 hPa over 500 km gives a moderate breeze.'],
+  'w-pressure-makes-wind/gale': ['Raise the pressure difference, or shorten the distance so the isobars pack together.', 'Try 6 hPa with the distance cut to about 250 km (135 nm).'],
+  'w-turning-wind/southeast': ['With your back to the wind, the Low is on your left. A south-east wind blows toward the north-west, so the Low is to the left of that: roughly west-south-west.', 'Set the direction to about 240°.'],
+  'w-turning-wind/norther': ['A north wind blows toward the south. Left of that is east.', 'Set the direction to about 105°.'],
+  'w-friction/land': ['Use the “Surface under the wind” switch and choose Land.'],
+  'w-friction/compare': ['Stay on Land and raise the pressure difference until the orange surface wind reads 25 kt.', 'About 7.5 hPa does it.'],
+  'w-sea-breeze/breeze': ['Raise “Land temperature” above the sea temperature. About 9 °F (5 °C) warmer gives 10 kt or more.'],
+  'w-sea-breeze/blocked': ['Move “Large-scale wind” to the left (offshore) until it is stronger than the sea breeze.', 'Try 20 kt offshore.'],
+  'w-land-breeze/offshore': ['Lower “Land temperature” below the sea temperature. About 9 °F (5 °C) cooler is enough.'],
+  'w-land-breeze/compare': ['Now raise the land temperature until it is at least 9 °F (5 °C) warmer than the sea.'],
+  'w-cold-front/trough': ['Drag the time slider under the picture toward 0 hours, or press Play. Watch the yellow dot on the barometer trace reach the bottom of the V.'],
+  'w-cold-front/behind': ['Keep moving time forward to about 3–4 hours after the front.'],
+  'w-outflow/fast': ['Raise “How much colder the outflow is”. About 18 °F (10 °C) gives 25 kt.'],
+  'w-outflow/arrive': ['Press Play under the picture and wait for the blue cold air to reach the boat.'],
+  't-sea-breeze-clouds/cloudy': ['First get the breeze: land about 9 °F (5 °C) or more warmer than the sea. Then raise the dew point so the cloud base drops inside the circulation.', 'Try land 92 °F (33 °C) with a dew point of 79 °F (26 °C).'],
+  't-sea-breeze-clouds/blue': ['Keep the land hot and lower the dew point until the cloud line vanishes.', 'Try a dew point of 54 °F (12 °C).'],
+  't-storm-breath/storm': ['Storms need heat and moisture. Raise both the temperature and the dew point.', 'Try 90 °F (32 °C) with a dew point of 77 °F (25 °C).'],
+  't-storm-breath/violent': ['Keep the storm but widen the gap between temperature and dew point a little: lower the dew point 2–4 °F at a time.', 'Try 90 °F (32 °C) with a dew point of 75 °F (24 °C). Too wide a gap and the storm disappears.'],
+}
+for (const level of [...WIND_LEVELS, ...TOGETHER_LEVELS]) {
+  for (const goal of level.goals) goal.hints = WIND_HINTS[`${level.id}/${goal.id}`]
+}
 
 /** Evaluate the model-checked goals of a wind level (question goals are always false here). */
 export function evaluateWindGoals(level: WindLevel, state: WindState): boolean[] {

@@ -1,5 +1,5 @@
 /** Which levels the learner has completed, kept in local storage. */
-import { LEVELS } from './levels'
+import { ALL_CLOUD_LEVELS } from './curriculum'
 import { TOGETHER_LEVELS, WIND_LEVELS } from './windLevels'
 
 const KEY = 'skylab.progress.v1'
@@ -15,7 +15,7 @@ export function loadProgress(): Progress {
     const raw = localStorage.getItem(KEY)
     if (raw) {
       const p = JSON.parse(raw) as Partial<Progress>
-      const ids = new Set([...LEVELS, ...WIND_LEVELS, ...TOGETHER_LEVELS].map((l) => l.id))
+      const ids = new Set([...ALL_CLOUD_LEVELS, ...WIND_LEVELS, ...TOGETHER_LEVELS].map((l) => l.id))
       return {
         completed: Array.isArray(p.completed) ? p.completed.filter((id) => typeof id === 'string' && ids.has(id)) : [],
         unlockAll: p.unlockAll === true,

@@ -9,7 +9,8 @@ import { WindLearn } from './components/WindLearn'
 import { ProfileCharts } from './components/ProfileCharts'
 import { Provenance } from './components/Provenance'
 import { buildExplanation } from './explain/explain'
-import { evaluateGoals, LEVELS } from './learn/levels'
+import { CLOUD_TRACKS, earnedUnlocks, FULL_HUD, hudFor, type CloudTrackId } from './learn/curriculum'
+import { evaluateGoals, goalContext, type Level } from './learn/levels'
 import { countDone, loadProgress, markComplete, nextLevelIndex, saveProgress, type Progress } from './learn/progress'
 import { TOGETHER_LEVELS, WIND_LEVELS } from './learn/windLevels'
 import { cloudAt, runModel } from './physics/model'
@@ -21,9 +22,11 @@ import { fmtAlt, fmtTemp, type UnitSystem, type WindUnit } from './ui/format'
 
 type Mode = 'beginner' | 'advanced'
 type View = 'learn' | 'lab'
-type Track = 'clouds' | 'wind' | 'together'
+type Track = CloudTrackId | 'wind' | 'together'
 
-const CLOUD_IDS = LEVELS.map((l) => l.id)
+const idsOf = (levels: Array<{ id: string }>): string[] => levels.map((l) => l.id)
+const cloudLevels = (track: Track): Level[] => (CLOUD_TRACKS.find((t) => t.id === track) ?? CLOUD_TRACKS[0]).levels
+const isCloudTrack = (track: Track): boolean => CLOUD_TRACKS.some((t) => t.id === track)
 const WIND_IDS = WIND_LEVELS.map((l) => l.id)
 const TOGETHER_IDS = TOGETHER_LEVELS.map((l) => l.id)
 
@@ -31,7 +34,7 @@ const PREFS_KEY = 'skylab.prefs.v1'
 interface Prefs { units: UnitSystem; windUnit: WindUnit; mode: Mode; view: View; track: Track }
 
 function loadPrefs(): Prefs {
-  const fallback: Prefs = { units: 'us', windUnit: 'kt', mode: 'beginner', view: 'learn', track: 'clouds' }
+  const fallback: Prefs = { units: 'us', windUnit: 'kt', mode: 'beginner', view: 'learn', track: 'basics' }
   try {
     const raw = localStorage.getItem(PREFS_KEY)
     if (!raw) return fallback
@@ -41,7 +44,7 @@ function loadPrefs(): Prefs {
       windUnit: p.windUnit === 'mph' || p.windUnit === 'ms' ? p.windUnit : 'kt',
       mode: p.mode === 'advanced' ? 'advanced' : 'beginner',
       view: p.view === 'lab' ? 'lab' : 'learn',
-      track: p.track === 'wind' || p.track === 'together' ? p.track : 'clouds',
+      track: (['basics', 'shaping', 'types', 'wind', 'together'] as Track[]).includes(p.track as Track) ? (p.track as Track) : 'basics',
     }
   } catch {
     return fallback
@@ -80,19 +83,26 @@ export default function App() {
   const [view, setView] = useState<View>(initialPrefs.view)
   const [track, setTrack] = useState<Track>(initialPrefs.track)
   const [progress, setProgress] = useState<Progress>(() => loadProgress())
-  const [levelIndex, setLevelIndex] = useState(() => nextLevelIndex(loadProgress(), CLOUD_IDS))
+  const initialLevel = useMemo(() => {
+    const levels = cloudLevels(initialPrefs.track)
+    const index = isCloudTrack(initialPrefs.track) ? nextLevelIndex(loadProgress(), idsOf(levels)) : 0
+    return { index, level: levels[index] }
+  }, [initialPrefs])
+  const [levelIndex, setLevelIndex] = useState(initialLevel.index)
   const [goalsDone, setGoalsDone] = useState<boolean[]>([])
-  // `learning` means the cloud track is on screen: it shares the cloud simulator with the Free Lab.
-  const learning = view === 'learn' && track === 'clouds'
-  const windTrack = view === 'learn' && track !== 'clouds'
-  const level = LEVELS[levelIndex]
-  const [scenario, setScenario] = useState<Scenario>(() => (initialPrefs.view === 'learn' ? LEVELS[nextLevelIndex(loadProgress(), CLOUD_IDS)].start : PRESETS[0].scenario))
-  const [presetId, setPresetId] = useState<string>(initialPrefs.view === 'learn' ? '' : PRESETS[0].id)
+  // `learning` means a cloud track is on screen: it shares the cloud simulator with the Free Lab.
+  const learning = view === 'learn' && isCloudTrack(track)
+  const windTrack = view === 'learn' && !isCloudTrack(track)
+  const levels = cloudLevels(track)
+  const level = levels[Math.min(levelIndex, levels.length - 1)]
+  const startInLevel = initialPrefs.view === 'learn' && isCloudTrack(initialPrefs.track)
+  const [scenario, setScenario] = useState<Scenario>(() => (startInLevel ? initialLevel.level.start : PRESETS[0].scenario))
+  const [presetId, setPresetId] = useState<string>(startInLevel ? '' : PRESETS[0].id)
   const [parcelZM, setParcelZM] = useState(0)
   const [playing, setPlaying] = useState(true)
   const [speed, setSpeed] = useState(1)
   const [expanded, setExpanded] = useState(false)
-  const [showDryParcel, setShowDryParcel] = useState(() => initialPrefs.view === 'learn' && LEVELS[nextLevelIndex(loadProgress(), CLOUD_IDS)].showDryParcel === true)
+  const [showDryParcel, setShowDryParcel] = useState(() => startInLevel && initialLevel.level.showDryParcel === true)
   const [showHumidity, setShowHumidity] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [saved, setSaved] = useState<SavedScenario[]>(() => loadSaved())
@@ -143,7 +153,14 @@ export default function App() {
   }, [playing])
 
   const cloud = useMemo(() => cloudAt(model, z), [model, z])
-  const explanation = useMemo(() => buildExplanation(model, z, units), [model, z, units])
+  // What is on screen grows level by level; the Free Lab shows everything.
+  const hud = useMemo(() => (learning ? hudFor(level.id) : FULL_HUD), [learning, level])
+  const explanation = useMemo(() => buildExplanation(model, z, units, hud.has('humidity')), [model, z, units, hud])
+  const recipe = useMemo(() => {
+    if (!learning || !level.recipe) return undefined
+    const ctx = goalContext(scenario, z, model)
+    return level.recipe.map((item) => ({ label: item.label, ok: item.ok(ctx), tip: item.tip }))
+  }, [learning, level, scenario, z, model])
 
   // ---- Learn mode: goals are checked against the model and stay ticked once met ----
   useEffect(() => {
@@ -194,32 +211,44 @@ export default function App() {
     setPlaying(true)
   }
 
-  const startLevel = (index: number) => {
-    const next = LEVELS[index]
+  const startLevel = (index: number, list: Level[] = levels) => {
+    const next = list[index]
     setLevelIndex(index)
     setGoalsDone([])
     setShowDryParcel(next.showDryParcel === true)
+    setShowHumidity(false)
     setExpanded(false)
     loadScenario(next.start)
+  }
+  const openCloudTrack = (id: Track) => {
+    const list = cloudLevels(id)
+    startLevel(nextLevelIndex(progress, idsOf(list)), list)
   }
   const switchView = (next: View) => {
     if (next === view) return
     setView(next)
-    if (next === 'learn' && track === 'clouds') startLevel(levelIndex)
+    if (next === 'learn' && isCloudTrack(track)) openCloudTrack(track)
     else loadScenario(next === 'lab' ? PRESETS[0].scenario : scenario, next === 'lab' ? PRESETS[0].id : '')
   }
   const switchTrack = (next: Track) => {
     if (next === track) return
     setTrack(next)
-    if (next === 'clouds') startLevel(levelIndex)
+    if (isCloudTrack(next)) openCloudTrack(next)
   }
-  const togetherOpen =
-    progress.unlockAll || (countDone(progress, CLOUD_IDS) === CLOUD_IDS.length && countDone(progress, WIND_IDS) === WIND_IDS.length)
-  const tracks: Array<{ id: Track; label: string; done: number; total: number; open: boolean }> = [
-    { id: 'clouds', label: 'Clouds', done: countDone(progress, CLOUD_IDS), total: CLOUD_IDS.length, open: true },
-    { id: 'wind', label: 'Wind', done: countDone(progress, WIND_IDS), total: WIND_IDS.length, open: true },
-    { id: 'together', label: 'Sky + Wind', done: countDone(progress, TOGETHER_IDS), total: TOGETHER_IDS.length, open: togetherOpen },
+  // Tracks open in order; Wind is independent; Sky + Wind needs both strands.
+  const full = (ids: string[]): boolean => countDone(progress, ids) === ids.length
+  const [basicsIds, shapingIds, typesIds] = CLOUD_TRACKS.map((t) => idsOf(t.levels))
+  const togetherOpen = progress.unlockAll || (full(typesIds) && full(WIND_IDS))
+  const tracks: Array<{ id: Track; label: string; done: number; total: number; open: boolean; lock: string }> = [
+    { id: 'basics', label: '1 · Cloud basics', done: countDone(progress, basicsIds), total: basicsIds.length, open: true, lock: '' },
+    { id: 'shaping', label: '2 · Shaping clouds', done: countDone(progress, shapingIds), total: shapingIds.length, open: progress.unlockAll || full(basicsIds), lock: 'Finish Cloud basics to unlock' },
+    { id: 'types', label: '3 · Cloud types', done: countDone(progress, typesIds), total: typesIds.length, open: progress.unlockAll || full(shapingIds), lock: 'Finish Shaping clouds to unlock' },
+    { id: 'wind', label: 'Wind', done: countDone(progress, WIND_IDS), total: WIND_IDS.length, open: true, lock: '' },
+    { id: 'together', label: 'Sky + Wind', done: countDone(progress, TOGETHER_IDS), total: TOGETHER_IDS.length, open: togetherOpen, lock: 'Finish Cloud types and Wind to unlock' },
   ]
+  const trackIndex = CLOUD_TRACKS.findIndex((t) => t.id === track)
+  const nextCloudTrack = trackIndex >= 0 && trackIndex < CLOUD_TRACKS.length - 1 ? CLOUD_TRACKS[trackIndex + 1] : null
+  const toolkit = earnedUnlocks(progress.completed)
 
   const onPlayPause = () => {
     if (playing) setPlaying(false)
@@ -290,18 +319,17 @@ export default function App() {
             <button
               key={t.id} type="button" role="tab" aria-selected={track === t.id} disabled={!t.open}
               onClick={() => switchTrack(t.id)}
-              title={t.open ? undefined : 'Finish the Clouds and Wind tracks to unlock'}
+              title={t.open ? undefined : t.lock}
               className={`rounded-md border px-3 py-1.5 text-[13px] ${track === t.id ? 'border-sky-400 bg-sky-600 font-semibold text-white' : t.open ? 'border-ink-600 text-slate-200 hover:bg-ink-700' : 'cursor-not-allowed border-ink-700 text-slate-500'}`}
             >
               {!t.open && <span aria-hidden="true">🔒 </span>}{t.label}
               <span className={`ml-2 tabular-nums ${track === t.id ? 'text-sky-100' : 'text-slate-400'}`}>{t.done}/{t.total}</span>
             </button>
           ))}
-          {!togetherOpen && <span className="text-[12px] text-slate-400">Sky + Wind unlocks when both tracks are complete.</span>}
         </div>
       )}
       {learning && (
-        <LevelNav levels={LEVELS} current={levelIndex} progress={progress} onSelect={startLevel} onUnlockAll={() => updateProgress({ ...progress, unlockAll: true })} />
+        <LevelNav levels={levels} current={levelIndex} progress={progress} onSelect={(i) => startLevel(i)} onUnlockAll={() => updateProgress({ ...progress, unlockAll: true })} />
       )}
 
       {windTrack && (
@@ -309,8 +337,8 @@ export default function App() {
           key={track}
           levels={track === 'wind' ? WIND_LEVELS : TOGETHER_LEVELS}
           units={units} windUnit={windUnit} progress={progress} onProgress={updateProgress}
-          finishLabel={track === 'wind' ? (togetherOpen ? 'Wind track complete — go to Sky + Wind →' : 'Wind track complete — back to Clouds →') : 'You finished everything — open the Free Lab →'}
-          onFinish={() => (track === 'wind' ? switchTrack(togetherOpen ? 'together' : 'clouds') : switchView('lab'))}
+          finishLabel={track === 'wind' ? (togetherOpen ? 'Wind track complete — go to Sky + Wind →' : 'Wind track complete — back to the cloud tracks →') : 'You finished everything — open the Free Lab →'}
+          onFinish={() => (track === 'wind' ? switchTrack(togetherOpen ? 'together' : 'basics') : switchView('lab'))}
         />
       )}
 
@@ -328,13 +356,15 @@ export default function App() {
         <div className="order-1 min-w-0 space-y-3 lg:order-2">
           <section aria-label="Atmospheric visualization" className="rounded-lg border border-ink-700 bg-ink-900 p-2">
             <div className="relative h-[56vh] min-h-[380px] max-h-[720px]">
-              <AtmosphereCanvas model={model} cloud={cloud} parcelZM={z} units={units} windUnit={windUnit} expanded={expanded} ariaLabel={ariaLabel} />
+              <AtmosphereCanvas model={model} cloud={cloud} parcelZM={z} units={units} windUnit={windUnit} expanded={expanded} ariaLabel={ariaLabel} hud={hud} />
             </div>
+            {hud.has('development') && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pt-2 text-[11px] text-slate-400">
               <span className="flex items-center gap-1.5"><Provenance kind="calculated" /> heights of the parcel, cloud base and top, and marked levels</span>
               <span className="flex items-center gap-1.5"><Provenance kind="illustration" /> cloud shapes, horizontal scale, coastline</span>
               <span>Left-edge colour strip and labels: temperature of the surrounding air.</span>
             </div>
+            )}
 
             {/* Playback */}
             <div className="mt-2 space-y-2 rounded-md bg-ink-850 p-2.5">
@@ -382,24 +412,34 @@ export default function App() {
                     : 'Lifting height is 0. Raise “Parcel lifting height” to lift the parcel.'}
                 </p>
               )}
+              {(hud.has('compare') || hud.has('rhGraph') || hud.has('stratosphere')) && (
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-slate-200">
+                {hud.has('compare') && (
                 <label className="flex items-center gap-1.5">
                   <input type="checkbox" className="h-4 w-4 accent-sky-500" checked={showDryParcel} onChange={(e) => setShowDryParcel(e.target.checked)} />
                   Compare with a parcel that never condenses
                 </label>
+                )}
+                {hud.has('rhGraph') && (
                 <label className="flex items-center gap-1.5">
                   <input type="checkbox" className="h-4 w-4 accent-sky-500" checked={showHumidity} onChange={(e) => setShowHumidity(e.target.checked)} />
                   Humidity graph
                 </label>
+                )}
+                {hud.has('stratosphere') && (
                 <label className="flex items-center gap-1.5">
                   <input type="checkbox" className="h-4 w-4 accent-sky-500" checked={expanded} onChange={(e) => setExpanded(e.target.checked)} />
                   Show the stratosphere (to 30 km)
                 </label>
+                )}
               </div>
+              )}
             </div>
           </section>
 
-          <ProfileCharts model={model} parcelZM={z} units={units} expanded={expanded} showDryParcel={showDryParcel} showHumidity={showHumidity} />
+          {hud.has('graph') && (
+            <ProfileCharts model={model} parcelZM={z} units={units} expanded={expanded} showDryParcel={showDryParcel && hud.has('compare')} showHumidity={showHumidity && hud.has('rhGraph')} showEnvironment={hud.has('envTemp')} />
+          )}
         </div>
 
         {/* ---------- Controls ---------- */}
@@ -408,10 +448,13 @@ export default function App() {
             {learning ? (
               <>
                 <LevelPanel
-                  key={level.id} level={level} index={levelIndex} total={LEVELS.length} goalsDone={goalsDone} units={units}
-                  hasNext={levelIndex < LEVELS.length - 1}
+                  key={level.id} level={level} index={levelIndex} total={levels.length} goalsDone={goalsDone} units={units} windUnit={windUnit}
+                  recipe={recipe}
+                  onAnswer={(i) => setGoalsDone((prev) => level.goals.map((_, k) => k === i || prev[k] === true))}
+                  hasNext={levelIndex < levels.length - 1}
                   onNext={() => startLevel(levelIndex + 1)} onRestart={() => startLevel(levelIndex)}
-                  finishLabel="Clouds track complete — on to the Wind track →" onOpenLab={() => switchTrack('wind')}
+                  finishLabel={nextCloudTrack ? `Track complete — on to “${nextCloudTrack.label}” →` : 'Cloud tracks complete — on to the Wind track →'}
+                  onOpenLab={() => switchTrack(nextCloudTrack ? nextCloudTrack.id : 'wind')}
                 />
                 <h3 className="mb-3 mt-4 border-t border-ink-700 pt-3 text-sm font-semibold text-white">Your controls</h3>
               </>
@@ -431,6 +474,22 @@ export default function App() {
               units={units} windUnit={windUnit} advanced={advanced} naturalTopKm={model.stability.naturalTopM / 1000}
               only={learning && level.controls !== 'all' ? level.controls : null} locked={learning ? level.locked : undefined}
             />
+            {learning && toolkit.length > 0 && (
+              <details className="mt-4 rounded-lg border border-ink-600 bg-ink-900 p-3" open={toolkit.length <= 3}>
+                <summary className="cursor-pointer text-[13px] font-semibold text-white">Your toolkit · {toolkit.length} unlocked</summary>
+                <ul className="mt-2 space-y-2.5">
+                  {toolkit.map((u) => (
+                    <li key={u.name} className="text-[12.5px] leading-snug text-slate-300">
+                      <span className="font-semibold text-amber-200">{u.kind === 'cloud' ? '☁ ' : '🔓 '}{u.name}</span>
+                      <span className="block">{u.summary}</span>
+                      <ul className="mt-0.5 list-disc pl-4 text-slate-400">
+                        {u.effects.map((e) => <li key={e}>{e}</li>)}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {!advanced && !learning && (
               <p className="mt-3 border-t border-ink-700 pt-3 text-[12px] leading-snug text-slate-400">
                 Beginner mode shows the essentials. Switch to <button type="button" className="font-semibold text-sky-300 underline" onClick={() => setMode('advanced')}>Advanced</button> for surface heating, inversions, the tropopause, moisture aloft and wind.
@@ -477,7 +536,7 @@ export default function App() {
         {/* ---------- Explanation ---------- */}
         <aside aria-label="Scientific explanation" className="order-3 lg:col-span-2 xl:col-span-1">
           <div className="thin-scroll rounded-lg border border-ink-700 bg-ink-850 p-4 xl:sticky xl:top-3 xl:max-h-[calc(100vh-1.5rem)] xl:overflow-y-auto">
-            <ExplanationPanel model={model} explanation={explanation} parcelZM={z} units={units} advanced={advanced} />
+            <ExplanationPanel model={model} explanation={explanation} parcelZM={z} units={units} advanced={advanced} hud={hud} />
           </div>
         </aside>
       </main>

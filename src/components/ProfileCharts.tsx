@@ -20,6 +20,8 @@ interface Props {
   expanded: boolean
   showDryParcel: boolean
   showHumidity: boolean
+  /** Draw the surrounding-air line (hidden until stability is introduced). */
+  showEnvironment?: boolean
 }
 
 interface Row {
@@ -55,7 +57,7 @@ function ChartTooltip({ active, payload, units, unit }: {
   )
 }
 
-export function ProfileCharts({ model, parcelZM, units, expanded, showDryParcel, showHumidity }: Props) {
+export function ProfileCharts({ model, parcelZM, units, expanded, showDryParcel, showHumidity, showEnvironment = true }: Props) {
   const zMax = expanded ? 30000 : 16000
   const data = useMemo<Row[]>(() => {
     const rows: Row[] = []
@@ -140,7 +142,9 @@ export function ProfileCharts({ model, parcelZM, units, expanded, showDryParcel,
           <Provenance kind="calculated" />
         </figcaption>
         <p className="mb-1 text-[11px] leading-snug text-slate-400">
-          Where the parcel line is to the right of the environment line, the parcel is warmer and buoyant.
+          {showEnvironment
+            ? 'Where the parcel line is to the right of the surrounding-air line, the parcel is warmer and buoyant.'
+            : 'Height is on the left, temperature along the bottom. The line shows how the parcel cools as it rises.'}
         </p>
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
@@ -159,7 +163,7 @@ export function ProfileCharts({ model, parcelZM, units, expanded, showDryParcel,
               <Tooltip content={<ChartTooltip units={units} unit={` ${tempUnit(units)}`} />} />
               {legend}
               {levelLines}
-              <Line name="Environment" dataKey="env" stroke={COLOR.env} strokeWidth={2} dot={false} isAnimationActive={false} />
+              {showEnvironment && <Line name="Surrounding air" dataKey="env" stroke={COLOR.env} strokeWidth={2} dot={false} isAnimationActive={false} />}
               {showDryParcel && (
                 <Line name="Parcel if it never condensed" dataKey="dry" stroke={COLOR.dry} strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
               )}

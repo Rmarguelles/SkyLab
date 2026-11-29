@@ -9,19 +9,20 @@ It is written for beginners, especially sailors interested in coastal weather
 around Galveston, Texas. It is a teaching tool, **not a forecast**, and must not
 be used for navigation or safety decisions.
 
-It opens in **Learn mode**, a game-like sequence of levels in three tracks:
+It opens in **Learn mode**, a game-like sequence of levels in five tracks. The
+screen starts almost empty and gains one piece of information at a time.
 
-- **Clouds** (10 levels): from "warm air rises" to building any sky you like.
-- **Wind** (7 levels): why wind blows, why it turns, friction and gusts, sea and
-  land breezes, a cold-front passage, and thunderstorm gust fronts.
-- **Sky + Wind** (3 levels): how the two connect, ending with "what happens
-  next?" situations a sailor meets. Unlocks when both other tracks are done.
+| Track | Levels | What it covers |
+|---|---|---|
+| 1 · Cloud basics | 7 | Heating, lifting and pressure, temperature, dew point, cloud base, what pressure does and does not do, latent heat |
+| 2 · Shaping clouds | 5 | Stability, forced versus buoyant lifting, inversions, moisture aloft, the tropopause |
+| 3 · Cloud types | 7 | One level per cloud — fog, stratus, cumulus, stratocumulus, towering cumulus, cumulonimbus — then build them all |
+| Wind | 7 | Why wind blows and turns, friction and gusts, sea and land breezes, a cold front, storm gust fronts |
+| Sky + Wind | 3 | How clouds and wind connect, ending with "what happens next?" |
 
-The **Free Lab** has every cloud-model control available from the start.
-
-This repository currently contains **Phase 1** (the working atmospheric
-laboratory) plus the parts of Phase 2 that the physics needed anyway
-(inversions, buoyancy, several cloud forms). See [ROADMAP.md](ROADMAP.md).
+The three cloud tracks open in order. Wind is independent. Sky + Wind opens
+when Cloud types and Wind are complete. The **Free Lab** has everything
+available from the start.
 
 ## Running it
 
@@ -53,23 +54,26 @@ Saved experiments and preferences are kept in the browser's local storage.
 Each level introduces one idea, shows only the one or two controls it needs,
 and sets a mission. Goals are checked against what the physics model actually
 produces (a cloud base below 500 m, a parcel warmer than its surroundings, an
-anvil at the tropopause) — never against slider positions. Finishing a level
-shows why it worked, what it means in a real sky, and an optional question,
-then unlocks the next. Progress is kept in the browser; "Unlock all levels"
-opens everything.
+anvil at the tropopause) — never against slider positions.
 
-| # | Level | New idea | Controls introduced |
-|---|---|---|---|
-| 1 | Warm air rises | Heated air is lighter and floats up | Surface heating |
-| 2 | Rising air cools | Pressure falls with height; expansion cools | Lifting height |
-| 3 | The invisible water | Humidity, dew point, saturation, fog | Temperature |
-| 4 | Where the cloud begins | Cloud base (condensation level) | Dew point |
-| 5 | The hidden heat | Latent heat and the slower in-cloud cooling rate | Dry-parcel comparison |
-| 6 | Stable or unstable? | Parcel versus surrounding air | Lapse rate |
-| 7 | Pushed, or floating? | Forced lifting and the level of free convection | Lifting mode |
-| 8 | The lid | Temperature inversions | Inversion strength and height |
-| 9 | Grow a thunderstorm | Moisture + instability + a trigger; the tropopause | Several together |
-| 10 | Read the sky | Build fog, cumulus, stratocumulus and cumulonimbus | Everything |
+- **Progressive disclosure.** Level 1 shows the picture, one slider and three
+  numbers. Pressure, humidity, the cloud-base line, the graph, the surrounding
+  air temperature, the inversion band, the tropopause and so on each appear in
+  the level that teaches them, and stay from then on.
+- **Rewards.** Finishing a level unlocks its variable, tool or cloud ("New
+  variable unlocked!") and adds it to a toolkit that summarises what each one
+  does.
+- **Hints.** Every goal has a "Need a hint?" button that reveals help one step
+  at a time, ending with values that work.
+- **Recipe checklists.** Cloud-type levels list what that cloud needs, tick
+  each ingredient live as the model satisfies it, and say what to change next.
+- **Question goals.** Some goals are answered by observation rather than by a
+  slider (for example, what happens to the cloud base when pressure changes).
+
+Levels are data in `src/learn/levels.ts`, `src/learn/curriculum.ts` and
+`src/learn/windLevels.ts`. Tests prove every goal is reachable by the models,
+every recipe is satisfied by its solution, no level starts already solved, and
+the amount on screen only ever grows.
 
 ### Wind track
 
@@ -90,10 +94,6 @@ opens everything.
 | 1 | Clouds that mark the breeze | The sea breeze's rising branch makes a cumulus line only if the cloud base is low enough |
 | 2 | The storm's cold breath | The cloud model decides whether a storm forms; the dryness below it sets how fast the gust front travels |
 | 3 | What happens next? | Three observed situations; choose what the weather will do |
-
-Levels are data in `src/learn/levels.ts` and `src/learn/windLevels.ts`. Tests
-prove every goal is reachable by the models and that no level starts already
-solved.
 
 ## Using the Free Lab
 
@@ -134,7 +134,7 @@ src/
     model.ts        Scenario in → everything the UI needs out
     wind.ts         Wind: pressure-gradient and geostrophic wind, surface friction, breezes, outflow, conceptual front
     __tests__/      Vitest suites
-  learn/        The level sequence (ideas, missions, goal checks, quizzes) and progress storage
+  learn/        Levels, the three-track cloud curriculum (reveals, unlocks, hints, recipes), wind levels, progress storage
   scenario/     Scenario type, input limits and coupling rules, presets, local storage
   explain/      Plain-English narration built from the live numbers
   components/   React UI: canvas visualization, controls, charts, explanation
@@ -274,7 +274,7 @@ idealised parcel.
 
 ## Tests
 
-`npm test` runs 147 tests covering, among others:
+`npm test` runs 215 tests covering, among others:
 
 - pressure decreases with altitude and matches the Standard Atmosphere;
 - unsaturated rising air cools at about 9.8 °C/km and sinking air warms by compression;

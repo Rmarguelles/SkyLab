@@ -10,10 +10,14 @@ import { fmtAlt, fmtLapse, fmtPercent, fmtPressure, fmtTemp, fmtTempDelta, type 
 
 export type Tone = 'good' | 'warn' | 'neutral'
 
+/** What a paragraph is about. Learn mode shows a topic only once it has been introduced. */
+export type Topic = 'state' | 'humidity' | 'lcl' | 'latent' | 'freezing' | 'buoyancy' | 'lifting' | 'cloud'
+export interface Paragraph { topic: Topic; text: string }
+
 export interface Explanation {
   headline: string
-  /** Narrative paragraphs, most important first. */
-  paragraphs: string[]
+  /** Narrative paragraphs, most important first, tagged so early levels can show fewer. */
+  paragraphs: Paragraph[]
   /** Does the atmosphere support continued vertical development from here? */
   development: { answer: string; detail: string; tone: Tone }
   /** What limits a freely rising parcel, if anything. */
@@ -56,14 +60,17 @@ function buoyantLayerFrom(model: ModelResult, zM: number): { startM: number; top
   return { startM, topM: levels[i].zM }
 }
 
-export function buildExplanation(model: ModelResult, parcelZM: number, u: UnitSystem): Explanation {
+export function buildExplanation(model: ModelResult, parcelZM: number, u: UnitSystem, humidity = true): Explanation {
   const s = model.scenario
   const lv = parcelAt(model, parcelZM)
   const surface = model.levels[0]
   const cloud = cloudAt(model, parcelZM)
   const st = model.stability
   const lcl = model.lclM
-  const paragraphs: string[] = []
+  const tagged: Paragraph[] = []
+  let topic: Topic = 'state'
+  // Paragraphs are pushed under the current topic.
+  const paragraphs = { push: (...texts: string[]) => texts.forEach((text) => tagged.push({ topic, text })) }
   let headline: string
 
   const atSurface = parcelZM < 5
@@ -73,13 +80,15 @@ export function buildExplanation(model: ModelResult, parcelZM: number, u: UnitSy
   // ---- 1. What the parcel is doing ----
   if (atSurface) {
     headline = surfaceSaturated ? 'Saturated at the surface — fog' : 'Parcel at rest at the surface'
-    let p =
-      `Your air parcel is at the surface: ${fmtTemp(s.tempC, u)} air with a dew point of ${fmtTemp(s.dewPointC, u)}, ` +
-      `which is a relative humidity of ${fmtPercent(model.surfaceRh)} at ${fmtPressure(s.pressureHpa, u)}.`
+    let p = humidity
+      ? `Your air parcel is at the surface: ${fmtTemp(s.tempC, u)} air with a dew point of ${fmtTemp(s.dewPointC, u)}, ` +
+        `which is a relative humidity of ${fmtPercent(model.surfaceRh)} at ${fmtPressure(s.pressureHpa, u)}.`
+      : `Your air parcel is resting at the surface. The air around it is ${fmtTemp(s.tempC, u)}.`
     if (s.heatingExcessC > 0.05) {
       p += ` Surface heating has warmed the parcel ${fmtTempDelta(s.heatingExcessC, u)} above the air around it (to ${fmtTemp(model.parcelStartTempC, u)}), which makes it slightly less dense.`
     }
     paragraphs.push(p)
+    topic = surfaceSaturated ? 'humidity' : 'lcl'
     if (surfaceSaturated) {
       paragraphs.push(
         `Because the temperature has reached the dew point, the air is saturated right at the ground. It cannot hold any more water vapor, so the excess condenses into tiny droplets suspended near the surface: fog. Warm the air or lower the dew point and the droplets evaporate again.`,
@@ -93,11 +102,12 @@ export function buildExplanation(model: ModelResult, parcelZM: number, u: UnitSy
     }
   } else if (lcl === null || parcelZM < lcl - 1) {
     const toGo = lcl === null ? null : lcl - parcelZM
-    headline = lv.rh >= 90 ? `Nearly saturated — ${fmtPercent(lv.rh)} humidity` : `Rising, expanding and cooling — ${fmtPercent(lv.rh)} humidity`
+    headline = !humidity ? 'Rising, expanding and cooling' : lv.rh >= 90 ? `Nearly saturated — ${fmtPercent(lv.rh)} humidity` : `Rising, expanding and cooling — ${fmtPercent(lv.rh)} humidity`
     paragraphs.push(
       `Your air parcel has risen to ${fmtAlt(parcelZM, u)}, where the pressure is ${fmtPressure(lv.pressureHpa, u)} instead of ${fmtPressure(surface.pressureHpa, u)} at the surface. ` +
         `With less pressure squeezing it, the parcel expands, and expanding costs it energy: it has cooled at the dry adiabatic rate of ${fmtLapse(DRY_RATE, u)}, from ${fmtTemp(surface.tempC, u)} to ${fmtTemp(lv.tempC, u)}.`,
     )
+    topic = 'humidity'
     let p =
       `Its dew point has fallen much more slowly, to ${fmtTemp(lv.dewPointC, u)}, so temperature and dew point are converging: relative humidity has climbed from ${fmtPercent(surface.rh)} to ${fmtPercent(lv.rh)}. No water has been added — cooler air simply has less room for vapor.`
     if (toGo !== null) {
@@ -108,10 +118,11 @@ export function buildExplanation(model: ModelResult, parcelZM: number, u: UnitSy
     }
     paragraphs.push(p)
   } else if (lcl !== null && parcelZM <= lcl + 150) {
-    headline = 'Condensation level reached — a cloud is forming'
+    headline = 'A cloud is forming'
     paragraphs.push(
       `Your parcel has reached its lifting condensation level at ${fmtAlt(lcl, u)}. It has cooled to ${fmtTemp(lv.tempC, u)}, which is now equal to its dew point, so relative humidity is 100%. Water vapor is condensing onto microscopic particles in the air to form droplets — a visible cloud with its base at this height.`,
     )
+    topic = 'latent'
     paragraphs.push(
       `Condensation releases latent heat (the energy that was used to evaporate the water in the first place). That heat partly offsets the cooling from expansion, so from here upward the parcel cools at only about ${fmtLapse(moistRate, u)} instead of ${fmtLapse(DRY_RATE, u)}.`,
     )
@@ -122,18 +133,29 @@ export function buildExplanation(model: ModelResult, parcelZM: number, u: UnitSy
         ? 'In the stratosphere'
         : cloud.type === 'none'
           ? 'Saturated parcel'
-          : `Inside the cloud — ${cloud.name.toLowerCase()}`
-    paragraphs.push(
-      `Your parcel is ${fmtAlt(aboveBase, u)} above its cloud base, at ${fmtAlt(parcelZM, u)} and ${fmtPressure(lv.pressureHpa, u)}. It is saturated (100% relative humidity) and keeps condensing vapor as it rises: about ${lv.liquidGKg.toFixed(1)} g of water per kg of air has turned into cloud droplets so far, leaving ${lv.vaporGKg.toFixed(1)} g/kg as vapor.`,
-    )
+          : humidity
+            ? `Inside the cloud — ${cloud.name.toLowerCase()}`
+            : 'Inside its own cloud'
+    if (!humidity) {
+      paragraphs.push(
+        `Your parcel has climbed to ${fmtAlt(parcelZM, u)} and cooled to ${fmtTemp(lv.tempC, u)}. Partway up it became cold enough for some of its invisible water vapor to turn into tiny droplets — that is the cloud. Its flat base marks the height where that began.`,
+      )
+    } else {
+      paragraphs.push(
+        `Your parcel is ${fmtAlt(aboveBase, u)} above its cloud base, at ${fmtAlt(parcelZM, u)} and ${fmtPressure(lv.pressureHpa, u)}. It is saturated (100% relative humidity) and keeps condensing vapor as it rises: about ${lv.liquidGKg.toFixed(1)} g of water per kg of air has turned into cloud droplets so far, leaving ${lv.vaporGKg.toFixed(1)} g/kg as vapor.`,
+      )
+    }
+    topic = 'latent'
     paragraphs.push(
       `Latent heat released by that condensation slows its cooling to about ${fmtLapse(moistRate, u)} at this level (this rate is not a constant — it depends on temperature and pressure). The parcel is ${fmtTemp(lv.tempC, u)}; a parcel that had never condensed would be ${fmtTemp(lv.dryParcelTempC, u)}, which is ${fmtTempDelta(lv.tempC - lv.dryParcelTempC, u)} colder.`,
     )
     if (parcelZM > model.tropopauseM) {
+      topic = 'state'
       paragraphs.push(
         `The parcel is above the tropopause (${fmtAlt(model.tropopauseM, u)}). In the stratosphere the surrounding air no longer cools with height, so a rising parcel quickly becomes colder and denser than its surroundings and is pushed back down. Rising air spreads out sideways beneath this lid, which is how thunderstorm anvils form.`,
       )
     } else if (lv.envTempC < 0) {
+      topic = 'freezing'
       paragraphs.push(
         `The surrounding air here is ${fmtTemp(lv.envTempC, u)}, below freezing. Real clouds at these temperatures contain supercooled liquid droplets and, increasingly with height, ice crystals. SkyLab does not yet model ice.`,
       )
@@ -141,6 +163,7 @@ export function buildExplanation(model: ModelResult, parcelZM: number, u: UnitSy
   }
 
   // ---- 2. Buoyancy ----
+  topic = 'buoyancy'
   if (!atSurface || s.heatingExcessC > 0.05) {
     const diff = lv.tempC - lv.envTempC
     const densityPct = Math.abs(1 - lv.densityRatio) * 100
@@ -160,6 +183,7 @@ export function buildExplanation(model: ModelResult, parcelZM: number, u: UnitSy
   }
 
   // ---- 3. Forced versus natural lifting ----
+  topic = 'lifting'
   const limiter = describeLimiter(model, u)
   const layer = buoyantLayerFrom(model, parcelZM)
   const inBuoyantLayer = layer !== null && lv.buoyancy > 0 && layer.topM > parcelZM + 200
@@ -191,6 +215,7 @@ export function buildExplanation(model: ModelResult, parcelZM: number, u: UnitSy
   }
 
   // ---- 4. Cloud ----
+  topic = 'cloud'
   if (cloud.type !== 'none') {
     paragraphs.push(
       `Cloud shown: ${cloud.name.toLowerCase()}, base ${fmtAlt(cloud.baseM, u)}, top ${fmtAlt(cloud.topM, u)}. ${cloud.reason} (Base and top come from the calculation; the cloud's name is an illustrative classification.)`,
@@ -248,5 +273,5 @@ export function buildExplanation(model: ModelResult, parcelZM: number, u: UnitSy
     }
   }
 
-  return { headline, paragraphs, development, limiter, parcel: lv, cloud }
+  return { headline, paragraphs: tagged, development, limiter, parcel: lv, cloud }
 }

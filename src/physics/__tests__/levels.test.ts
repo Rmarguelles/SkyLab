@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateGoals, LEVELS } from '../../learn/levels'
+import { evaluateGoals, goalContext, LEVELS as BASE_LEVELS } from '../../learn/levels'
+import { ALL_CLOUD_LEVELS as LEVELS, CLOUD_TRACKS, hudFor } from '../../learn/curriculum'
 import { runModel } from '../model'
 import { sanitizeScenario } from '../../scenario/constraints'
 
@@ -24,10 +25,29 @@ describe('learning levels', () => {
 
     it('has goals the physics model can actually reach', () => {
       level.goals.forEach((goal, i) => {
+        if (goal.ask) {
+          expect(goal.ask.correct).toBeLessThan(goal.ask.options.length)
+          return
+        }
         const scenario = sanitizeScenario({ ...level.start, ...goal.demo })
         const top = runModel(scenario).targetTopM
         expect(evaluateGoals(level, scenario, top)[i], `goal "${goal.id}"`).toBe(true)
       })
+    })
+
+    it('gives help: a hint for every goal, and a recipe that the solution satisfies', () => {
+      for (const goal of level.goals) if (!goal.ask) expect(goal.hints?.length ?? 0, `hint for "${goal.id}"`).toBeGreaterThan(0)
+      if (!level.recipe) return
+      // Some goal's solution must satisfy every line of the recipe.
+      const satisfied = level.goals.some((goal) => {
+        const scenario = sanitizeScenario({ ...level.start, ...goal.demo })
+        const ctx = goalContext(scenario, runModel(scenario).targetTopM)
+        return level.recipe!.every((item) => item.ok(ctx))
+      })
+      expect(satisfied, 'a solution satisfies the whole recipe').toBe(true)
+      // …and the starting state must leave something to do.
+      const startCtx = goalContext(level.start, runModel(level.start).targetTopM)
+      expect(level.recipe.every((item) => item.ok(startCtx))).toBe(false)
     })
 
     it('has a quiz with a valid answer', () => {
@@ -39,7 +59,7 @@ describe('learning levels', () => {
 
 describe('level 1 stays simple', () => {
   it('keeps the cloud small and capped however much heat is added', () => {
-    const level = LEVELS[0]
+    const level = BASE_LEVELS[0]
     for (const heat of [0.5, 1, 2, 3, 5]) {
       const model = runModel({ ...level.start, heatingExcessC: heat })
       expect(model.stability.naturalTopM).toBeLessThan(3200)
@@ -70,9 +90,30 @@ describe('wind and combined levels', () => {
         expect(evaluateWindGoals(level, { ...level.start, ...goal.demo })[i], `goal "${goal.id}"`).toBe(true)
       })
     })
+    it('offers a hint for every model-checked goal', () => {
+      for (const goal of level.goals) if (!goal.ask) expect(goal.hints?.length ?? 0, goal.id).toBeGreaterThan(0)
+    })
     it('only exposes controls that exist', () => {
       for (const key of level.controls) expect(key in level.start).toBe(true)
       expect(computeWind(level.start, level.scene).state).toBe(level.start)
     })
+  })
+})
+
+describe('curriculum structure', () => {
+  it('starts with almost nothing on screen and only ever adds to it', () => {
+    expect(hudFor(LEVELS[0].id).size).toBe(0)
+    let previous = 0
+    for (const level of LEVELS) {
+      const size = hudFor(level.id).size
+      expect(size).toBeGreaterThanOrEqual(previous)
+      previous = size
+    }
+  })
+  it('awards something for every level', () => {
+    for (const level of LEVELS) expect(level.unlock, level.id).toBeDefined()
+  })
+  it('introduces at most a few controls per early level', () => {
+    for (const level of CLOUD_TRACKS[0].levels) expect(level.controls === 'all' ? 99 : level.controls.length).toBeLessThanOrEqual(2)
   })
 })

@@ -10,6 +10,7 @@
  * coastline, and the wind arrows (which are user-set, not calculated).
  */
 import { useEffect, useRef } from 'react'
+import type { HudKey } from '../learn/levels'
 import type { CloudDiagnosis, CloudType } from '../physics/clouds'
 import { KELVIN } from '../physics/constants'
 import type { ModelResult } from '../physics/model'
@@ -27,6 +28,8 @@ interface Props {
   /** Show up to 30 km instead of 16 km. */
   expanded: boolean
   ariaLabel: string
+  /** Which overlays have been introduced so far (everything in the Free Lab). */
+  hud: Set<HudKey>
 }
 
 type Rgb = [number, number, number]
@@ -145,7 +148,7 @@ export function AtmosphereCanvas(props: Props) {
       const dt = Math.min(0.1, (now - last) / 1000)
       last = now
       const t = now / 1000
-      const { model, cloud, parcelZM, units, windUnit, expanded } = latest.current
+      const { model, cloud, parcelZM, units, windUnit, expanded, hud } = latest.current
       const s = model.scenario
       const env = model.env
 
@@ -261,8 +264,10 @@ export function AtmosphereCanvas(props: Props) {
         const z = (zMax * i) / stripSteps
         strip.addColorStop(i / stripSteps, css(rampColor(TEMP_STOPS, env.temperatureC(z))))
       }
-      ctx.fillStyle = strip
-      ctx.fillRect(padL, padT, stripW, groundY - padT)
+      if (hud.has('envTemp')) {
+        ctx.fillStyle = strip
+        ctx.fillRect(padL, padT, stripW, groundY - padT)
+      }
 
       // ---------- Altitude grid ----------
       const gridKm = zMax > 20000 ? 5 : 2
@@ -282,7 +287,7 @@ export function AtmosphereCanvas(props: Props) {
         text(km === 0 ? '0 ft' : `${ft.toLocaleString('en-US')} ft`, padL + plotW + 6, y, {
           color: '#cbd5e1', size: narrow ? 9.5 : 10.5, halo: false,
         })
-        if (km > 0 && y > padT + 8) {
+        if (hud.has('envTemp') && km > 0 && y > padT + 8) {
           text(fmtTemp(env.temperatureC(km * 1000), units, 0), padL + stripW + 5, y - 8, {
             color: 'rgba(255,255,255,0.92)', size: 10.5,
           })
@@ -290,7 +295,7 @@ export function AtmosphereCanvas(props: Props) {
       }
 
       // ---------- Inversion band ----------
-      const inv = env.inversion
+      const inv = hud.has('inversion') ? env.inversion : null
       if (inv) {
         const y0 = yOf(inv.baseM + inv.thicknessM)
         const y1 = yOf(inv.baseM)
@@ -654,13 +659,13 @@ export function AtmosphereCanvas(props: Props) {
       // ---------- Reference levels ----------
       interface LevelLine { zM: number; label: string; color: string; dash: number[] }
       const lines: LevelLine[] = []
-      if (model.lclM !== null && model.lclM > 30 && model.lclM < zMax) {
-        lines.push({ zM: model.lclM, label: `Condensation level (LCL) ${fmtAlt(model.lclM, units)}`, color: '#ffffff', dash: [6, 4] })
+      if (hud.has('lcl') && model.lclM !== null && model.lclM > 30 && model.lclM < zMax) {
+        lines.push({ zM: model.lclM, label: `Cloud base ${fmtAlt(model.lclM, units)}`, color: '#ffffff', dash: [6, 4] })
       }
-      if (model.freezingLevelM !== null && model.freezingLevelM < zMax) {
+      if (hud.has('freezing') && model.freezingLevelM !== null && model.freezingLevelM < zMax) {
         lines.push({ zM: model.freezingLevelM, label: `Freezing level ${fmtAlt(model.freezingLevelM, units)}`, color: '#a5f3fc', dash: [2, 4] })
       }
-      if (model.tropopauseM < zMax) {
+      if (hud.has('tropopause') && model.tropopauseM < zMax) {
         lines.push({ zM: model.tropopauseM, label: `Tropopause ${fmtAlt(model.tropopauseM, units)}`, color: '#ddd6fe', dash: [10, 4, 2, 4] })
       }
       if (inv && inv.baseM < zMax) {
@@ -689,13 +694,14 @@ export function AtmosphereCanvas(props: Props) {
         lastLabelY = ly
         text(line.label, labelX, ly, { color: line.color, size: narrow ? 10 : 11, weight: 600 })
       }
-      if (zMax > model.tropopauseM + 2500) {
+      if (hud.has('tropopause') && zMax > model.tropopauseM + 2500) {
         text('STRATOSPHERE', padL + plotW * 0.5, yOf(model.tropopauseM) - 30, { color: 'rgba(221,214,254,0.75)', size: 10, weight: 600, align: 'center' })
       }
 
       // ---------- Wind arrows (user-set) ----------
       const windX = padL + plotW - (narrow ? 22 : 30)
-      const windLevels = zMax > 20000 ? [200, 5000, 10000, 15000, 20000, 25000] : [200, 2000, 4000, 6000, 8000, 10000, 12000, 14000]
+      const showWind = hud.has('wind')
+      const windLevels = !showWind ? [] : zMax > 20000 ? [200, 5000, 10000, 15000, 20000, 25000] : [200, 2000, 4000, 6000, 8000, 10000, 12000, 14000]
       for (const z of windLevels) {
         const y = yOf(z) - (z === 200 ? 24 : 0)
         if (y < padT + 24) continue
@@ -766,8 +772,8 @@ export function AtmosphereCanvas(props: Props) {
         }
         ctx.lineCap = 'butt'
       }
-      text('WIND', windX, padT + 9, { align: 'center', size: 9.5, weight: 700, color: 'rgba(255,255,255,0.9)' })
-      text('set by you', windX, padT + 20, { align: 'center', size: 8.5, color: 'rgba(255,255,255,0.8)' })
+      if (showWind) text('WIND', windX, padT + 9, { align: 'center', size: 9.5, weight: 700, color: 'rgba(255,255,255,0.9)' })
+      if (showWind) text('set by you', windX, padT + 20, { align: 'center', size: 8.5, color: 'rgba(255,255,255,0.8)' })
 
       // ---------- Parcel ----------
       const lv = parcelAt(model, parcelZM)
@@ -945,7 +951,7 @@ export function AtmosphereCanvas(props: Props) {
       }
 
       // Parcel read-out box.
-      const l1 = `Parcel ${fmtTemp(lv.tempC, units)}  ·  RH ${fmtPercent(lv.rh)}`
+      const l1 = hud.has('humidity') ? `Parcel ${fmtTemp(lv.tempC, units)}  ·  RH ${fmtPercent(lv.rh)}` : `Parcel ${fmtTemp(lv.tempC, units)}`
       const l2 = `Air here ${fmtTemp(lv.envTempC, units)}  ·  ${buoyant ? 'buoyant ↑' : heavy ? 'denser ↓' : 'neutral'}`
       ctx.font = font(11, 600)
       const boxW = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 14
