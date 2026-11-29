@@ -3,6 +3,7 @@ import type { Explanation, Topic } from '../explain/explain'
 import type { HudKey } from '../learn/levels'
 import type { ModelResult } from '../physics/model'
 import { DRY_ADIABATIC_LAPSE } from '../physics/constants'
+import { NEUTRAL_BAND_C } from '../physics/parcel'
 import { fmtAlt, fmtLapse, fmtPercent, fmtPressure, fmtTemp, fmtTempDelta, type UnitSystem } from '../ui/format'
 import { InfoTip } from './InfoTip'
 import { Provenance, ProvenanceLegend, type ProvenanceKind } from './Provenance'
@@ -47,8 +48,8 @@ export function ExplanationPanel({ model, explanation, parcelZM, units, advanced
   })
   const lv = explanation.parcel
   const st = model.stability
-  const lighter = lv.virtualExcessC > 0.05
-  const heavier = lv.virtualExcessC < -0.05
+  const lighter = lv.virtualExcessC > NEUTRAL_BAND_C
+  const heavier = lv.virtualExcessC < -NEUTRAL_BAND_C
   const densityPct = (lv.densityRatio - 1) * 100
   const condensing = lv.saturated && parcelZM > 0 ? true : lv.saturated
   const dev = explanation.development

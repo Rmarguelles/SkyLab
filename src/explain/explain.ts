@@ -5,7 +5,7 @@
 import { cloudAt, parcelAt, type ModelResult } from '../physics/model'
 import { DRY_ADIABATIC_LAPSE } from '../physics/constants'
 import type { CloudDiagnosis } from '../physics/clouds'
-import type { ParcelLevel } from '../physics/parcel'
+import { NEUTRAL_BAND_C, type ParcelLevel } from '../physics/parcel'
 import { fmtAlt, fmtLapse, fmtPercent, fmtPressure, fmtTemp, fmtTempDelta, type UnitSystem } from '../ui/format'
 
 export type Tone = 'good' | 'warn' | 'neutral'
@@ -167,9 +167,9 @@ export function buildExplanation(model: ModelResult, parcelZM: number, u: UnitSy
   if (!atSurface || s.heatingExcessC > 0.05) {
     const diff = lv.tempC - lv.envTempC
     const densityPct = Math.abs(1 - lv.densityRatio) * 100
-    if (Math.abs(lv.virtualExcessC) < 0.05) {
+    if (Math.abs(lv.virtualExcessC) < NEUTRAL_BAND_C) {
       paragraphs.push(
-        `The surrounding air at this height is ${fmtTemp(lv.envTempC, u)} — essentially the same density as your parcel. It is neutrally buoyant: it neither rises nor sinks on its own.`,
+        `The surrounding air at this height is ${fmtTemp(lv.envTempC, u)} — very nearly the same density as your parcel. It is close to neutral: it has no real push up or down.`,
       )
     } else if (lv.buoyancy > 0) {
       paragraphs.push(

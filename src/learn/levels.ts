@@ -5,7 +5,7 @@
  */
 import type { CloudDiagnosis } from '../physics/clouds'
 import { cloudAt, parcelAt, runModel, type ModelResult } from '../physics/model'
-import type { ParcelLevel } from '../physics/parcel'
+import { NEUTRAL_BAND_C, type ParcelLevel } from '../physics/parcel'
 import { DEFAULT_SCENARIO } from '../scenario/constraints'
 import { PRESETS } from '../scenario/presets'
 import type { Scenario } from '../scenario/types'
@@ -339,7 +339,7 @@ export const LEVELS: Level[] = [
       {
         id: 'lfc',
         text: () => 'Keep lifting until the parcel turns buoyant and could carry on by itself.',
-        check: (c) => c.scenario.liftMode === 'forced' && c.parcel.saturated && c.parcel.virtualExcessC > 0.05,
+        check: (c) => c.scenario.liftMode === 'forced' && c.parcel.saturated && c.parcel.virtualExcessC > NEUTRAL_BAND_C,
         demo: { liftMode: 'forced', liftHeightKm: 2.6 },
       },
     ],

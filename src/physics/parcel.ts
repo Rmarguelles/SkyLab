@@ -27,6 +27,13 @@ import {
   virtualTemperatureK,
 } from './moisture'
 
+/**
+ * Display threshold: a parcel within this many °C (virtual temperature) of its
+ * surroundings is described as neutral rather than rising or sinking. Tiny
+ * differences are real in the model but too small to be meaningful.
+ */
+export const NEUTRAL_BAND_C = 0.25
+
 /** Moist adiabatic lapse rate, K/m, at temperature T (K) and pressure p (hPa). */
 export function moistAdiabaticLapseRate(tempK: number, pressureHpa: number): number {
   const rs = saturationMixingRatio(tempK - KELVIN, pressureHpa)

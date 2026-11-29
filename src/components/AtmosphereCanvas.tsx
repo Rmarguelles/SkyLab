@@ -15,6 +15,7 @@ import type { CloudDiagnosis, CloudType } from '../physics/clouds'
 import { KELVIN } from '../physics/constants'
 import type { ModelResult } from '../physics/model'
 import { parcelAt } from '../physics/model'
+import { NEUTRAL_BAND_C } from '../physics/parcel'
 import { mToFt } from '../physics/units'
 import { fmtAlt, fmtPercent, fmtTemp, fmtTempDelta, fmtWind, type UnitSystem, type WindUnit } from '../ui/format'
 import { windAt } from '../ui/wind'
@@ -91,6 +92,8 @@ interface Smooth {
   alpha: number
   type: CloudType
   anvil: number
+  /** 0 = a narrow buoyant heap, 1 = a sheet across the whole view. */
+  spread: number
 }
 
 export function AtmosphereCanvas(props: Props) {
@@ -156,6 +159,7 @@ export function AtmosphereCanvas(props: Props) {
       alpha: latest.current.cloud.type === 'none' ? 0 : 1,
       type: latest.current.cloud.type,
       anvil: 0,
+      spread: 0,
     }
     let zMaxSmooth = latest.current.expanded ? 30000 : 16000
     // Purely decorative animation state (never feeds back into the model).
@@ -207,6 +211,13 @@ export function AtmosphereCanvas(props: Props) {
       }
       smooth.alpha += ((cloud.type === 'none' ? 0 : 1) - smooth.alpha) * ease
       smooth.anvil += ((cloud.anvil ? 1 : 0) - smooth.anvil) * (1 - Math.exp(-dt * 2.5))
+      // How far the cloud spreads sideways follows how buoyant it is: strongly buoyant air
+      // goes up as a narrow heap, barely buoyant air bulges, non-buoyant air lies flat.
+      if (cloud.type !== 'none') {
+        const k = Math.max(0, Math.min(1, (0.8 - cloud.meanExcessC) / 1.6))
+        const target = cloud.type === 'fog' || cloud.type === 'stratocumulus' ? 1 : k * k * (3 - 2 * k)
+        smooth.spread += (target - smooth.spread) * (1 - Math.exp(-dt * 4))
+      }
 
       const narrow = width < 520
       const padL = narrow ? 40 : 52
@@ -636,6 +647,8 @@ export function AtmosphereCanvas(props: Props) {
         // so the cloud reads as one bold shape.
         const pending: Array<[number, number, number]> = []
         let clipY: number | null = null
+        // Solid body of a layer cloud, painted over the puffs so no outlines show through it.
+        let slab: { x: number; y: number; w: number; h: number } | null = null as { x: number; y: number; w: number; h: number } | null
         const puff = (x: number, y: number, r: number) => {
           pending.push([x, y, r])
         }
@@ -662,8 +675,9 @@ export function AtmosphereCanvas(props: Props) {
         } else if (TOWER_TYPES.includes(smooth.type)) {
           // Convective tower: flat base at the condensation level, lumpy sides and top.
           const depthKm = depthM / 1000
-          const baseHalf = Math.min(plotW * 0.2, 20 + depthKm * 16)
-          const anvilHalf = Math.min(plotW * 0.4, baseHalf * 2.6)
+          const narrowHalf = Math.min(plotW * 0.2, 20 + depthKm * 16)
+          const baseHalf = narrowHalf + (plotW * 0.47 - narrowHalf) * smooth.spread * smooth.spread
+          const anvilHalf = Math.max(baseHalf, Math.min(plotW * 0.4, narrowHalf * 2.6))
           // The anvil occupies roughly the top 1.5 km of a deep cloud.
           const anvilStart = 1 - Math.min(0.3, 1500 / Math.max(depthM, 1))
           const halfAt = (f: number): number => {
@@ -705,11 +719,17 @@ export function AtmosphereCanvas(props: Props) {
           }
           lctx.restore()
         } else {
-          // Layer cloud: spreads sideways across the view.
+          // Layer cloud: spreads sideways. Its width grows continuously as the air becomes less buoyant.
           const lumpy = smooth.type === 'stratocumulus'
           const thin = smooth.type === 'cirrostratus'
-          const x0 = padL + stripW + 6
-          const x1 = padL + plotW - 6
+          const left = padL + stripW + 6
+          const right = padL + plotW - 6
+          const narrowHalf = Math.min(plotW * 0.2, 20 + (depthM / 1000) * 16)
+          const sp = smooth.spread * smooth.spread
+          const half = narrowHalf + (plotW * 0.47 - narrowHalf) * sp
+          const centre = cx + (padL + plotW / 2 - cx) * sp
+          const x0 = Math.max(left, centre - half)
+          const x1 = Math.min(right, centre + half)
           const thickness = Math.max(h, 5)
           const yMid = yBase - thickness / 2
           shadeTop = yBase - thickness
@@ -718,22 +738,34 @@ export function AtmosphereCanvas(props: Props) {
           lctx.beginPath()
           lctx.rect(0, 0, width, yBase + (lumpy ? 0 : 2))
           lctx.clip()
-          const count = Math.ceil((x1 - x0) / (lumpy ? 17 : 13))
-          for (let i = 0; i <= count; i++) {
-            const p = PUFFS[i % PUFFS.length]
-            const x = x0 + ((x1 - x0) * i) / count + Math.sin(t * 0.3 + p.phase) * 2
-            if (lumpy) {
-              if (p.r < 0.12) continue // breaks between cloud elements
-              const r = Math.max(6, thickness * (0.55 + p.r * 0.5))
-              puff(x, Math.max(yBase - r * 0.35, yTop + r * 0.75), r)
-            } else {
-              const r = Math.max(7, thickness * 0.62)
-              puff(x, yMid + (p.r - 0.5) * 2, r)
-              if (thickness > 26) {
-                puff(x + 5, yBase - thickness * 0.2, r * 0.8)
-                puff(x - 4, yBase - thickness * 0.82, r * 0.7)
+          if (lumpy || thickness < 16) {
+            const count = Math.max(2, Math.ceil((x1 - x0) / (lumpy ? 17 : 13)))
+            for (let i = 0; i <= count; i++) {
+              const p = PUFFS[i % PUFFS.length]
+              const x = x0 + ((x1 - x0) * i) / count + Math.sin(t * 0.3 + p.phase) * 2
+              if (lumpy) {
+                if (p.r < 0.12) continue // breaks between cloud elements
+                const r = Math.max(6, thickness * (0.55 + p.r * 0.5))
+                puff(x, Math.max(yBase - r * 0.35, yTop + r * 0.75), r)
+              } else {
+                puff(x, yMid + (p.r - 0.5) * 2, Math.max(7, thickness * 0.62))
               }
             }
+          } else {
+            // A smooth slab with a softly rolling top: featureless, as stable cloud is.
+            const r = Math.max(7, Math.min(18, thickness * 0.34))
+            const count = Math.max(2, Math.ceil((x1 - x0) / (r * 1.15)))
+            for (let i = 0; i <= count; i++) {
+              const p = PUFFS[i % PUFFS.length]
+              const x = x0 + r + ((x1 - x0 - 2 * r) * i) / count + Math.sin(t * 0.3 + p.phase) * 2
+              puff(x, yTop + r * (0.86 + p.r * 0.2), r)
+            }
+            // Rounded ends.
+            for (let y = yTop + r * 1.6; y < yBase + r * 0.3; y += r * 0.9) {
+              puff(x0 + r, y, r)
+              puff(x1 - r, y, r)
+            }
+            slab = { x: x0 + r, y: yTop + r * 0.9, w: x1 - x0 - 2 * r, h: yBase + 2 - (yTop + r * 0.9) }
           }
           lctx.restore()
           if (thin) baseDarkness = 0.05
@@ -778,6 +810,13 @@ export function AtmosphereCanvas(props: Props) {
               lctx.arc(x, y, r, 0, Math.PI * 2)
               lctx.fill()
             }
+          }
+          if (slab) {
+            const g = lctx.createLinearGradient(0, slab.y, 0, slab.y + slab.h)
+            g.addColorStop(0, '#fbfdff')
+            g.addColorStop(1, '#e3eaf4')
+            lctx.fillStyle = g
+            lctx.fillRect(slab.x, slab.y, slab.w, slab.h)
           }
           lctx.restore()
         }
@@ -852,6 +891,14 @@ export function AtmosphereCanvas(props: Props) {
           }
         }
         ctx.restore()
+      }
+
+      // Say why the cloud has the shape it has (once cloud forms have been introduced).
+      if (hud.has('cloudForm') && smooth.alpha > 0.6 && cloud.type !== 'none' && cloud.type !== 'fog' && cloud.depthM > 150) {
+        // Worded from the average through the whole cloud, the same number that sets its width.
+        const m = cloud.meanExcessC
+        const note = m > 0.8 ? 'Buoyant: heaps upward' : m > -0.3 ? 'Barely buoyant: a low, broad heap' : 'Not buoyant: spreads into a flat layer'
+        text(note, cx, Math.max(padT + 34, yOf(smooth.topM) - 46), { align: 'center', size: narrow ? 10 : 11.5, weight: 600, color: m > -0.3 ? '#fed7aa' : '#bfdbfe' })
       }
 
       // ---------- Reference levels ----------
@@ -980,8 +1027,8 @@ export function AtmosphereCanvas(props: Props) {
       // Radius follows the calculated volume change: V ∝ T / p.
       const expansion = Math.cbrt(((lv.tempC + KELVIN) / lv.pressureHpa) / ((surface.tempC + KELVIN) / surface.pressureHpa))
       const r = Math.min(34, (narrow ? 9 : 11) * expansion)
-      const buoyant = lv.virtualExcessC > 0.05
-      const heavy = lv.virtualExcessC < -0.05
+      const buoyant = lv.virtualExcessC > NEUTRAL_BAND_C
+      const heavy = lv.virtualExcessC < -NEUTRAL_BAND_C
       const core: Rgb = buoyant ? [249, 115, 22] : heavy ? [59, 130, 246] : [226, 232, 240]
 
       if (parcelZM > 20) {

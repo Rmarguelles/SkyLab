@@ -32,6 +32,8 @@ export interface CloudDiagnosis {
   depthM: number
   /** Is the cloud layer, on average, buoyant (convective) rather than forced? */
   convective: boolean
+  /** Mean amount by which the parcel is warmer (virtual temperature) than its surroundings through the cloud, °C. */
+  meanExcessC: number
   /** Is the cloud top held down by the temperature inversion? */
   cappedByInversion: boolean
   /** Is the top spreading out beneath the tropopause (anvil)? */
@@ -88,6 +90,7 @@ export function diagnoseCloud(input: CloudInputs): CloudDiagnosis {
     topM: lclM ?? 0,
     depthM: 0,
     convective: false,
+    meanExcessC: 0,
     cappedByInversion: false,
     anvil: false,
     topTempC: env.temperatureC(parcelTopM),
@@ -106,14 +109,18 @@ export function diagnoseCloud(input: CloudInputs): CloudDiagnosis {
 
   // Mean buoyancy through the cloud layer decides convective vs layered.
   let sum = 0
+  let sumExcess = 0
   let count = 0
   const step = Math.max(40, depthM / 40)
   for (let z = baseM; z <= topM + 1e-6; z += step) {
-    sum += sampleLevels(levels, z).buoyancy
+    const at = sampleLevels(levels, z)
+    sum += at.buoyancy
+    sumExcess += at.virtualExcessC
     count++
   }
   const meanBuoyancy = count > 0 ? sum / count : sampleLevels(levels, baseM).buoyancy
   const convective = depthM > 0 && meanBuoyancy > 0
+  const meanExcessC = count > 0 ? sumExcess / count : sampleLevels(levels, baseM).virtualExcessC
 
   const inv = env.inversion
   const cappedByInversion =
@@ -126,6 +133,7 @@ export function diagnoseCloud(input: CloudInputs): CloudDiagnosis {
     topM: Math.max(topM, baseM),
     depthM: Math.max(depthM, 0),
     convective,
+    meanExcessC,
     cappedByInversion,
     anvil,
     topTempC,
