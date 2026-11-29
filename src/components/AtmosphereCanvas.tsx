@@ -108,6 +108,28 @@ export function AtmosphereCanvas(props: Props) {
     const layer = document.createElement('canvas')
     const lctx = layer.getContext('2d')
     if (!lctx) return
+    // A copy of the cloud layer, darkened, used as its cut-out shadow.
+    const shadowLayer = document.createElement('canvas')
+    const sctx = shadowLayer.getContext('2d')
+    if (!sctx) return
+    // One lit sphere, drawn once and stamped for every puff (far cheaper than a gradient per puff).
+    const SPRITE = 96
+    const sprite = document.createElement('canvas')
+    sprite.width = SPRITE
+    sprite.height = SPRITE
+    const spr = sprite.getContext('2d')
+    if (!spr) return
+    {
+      const c = SPRITE / 2
+      const g = spr.createRadialGradient(c - c * 0.38, c - c * 0.42, c * 0.08, c, c, c)
+      g.addColorStop(0, '#ffffff')
+      g.addColorStop(0.62, '#fbfdff')
+      g.addColorStop(1, '#d3deee')
+      spr.fillStyle = g
+      spr.beginPath()
+      spr.arc(c, c, c - 0.5, 0, Math.PI * 2)
+      spr.fill()
+    }
 
     let width = 0
     let height = 0
@@ -117,7 +139,7 @@ export function AtmosphereCanvas(props: Props) {
       dpr = Math.min(window.devicePixelRatio || 1, 2)
       width = Math.max(260, rect.width)
       height = Math.max(260, rect.height)
-      for (const c of [canvas, layer]) {
+      for (const c of [canvas, layer, shadowLayer]) {
         c.width = Math.round(width * dpr)
         c.height = Math.round(height * dpr)
       }
@@ -139,6 +161,21 @@ export function AtmosphereCanvas(props: Props) {
     // Purely decorative animation state (never feeds back into the model).
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
     const sparks: Spark[] = []
+    // Parallax: depth layers slide sideways with the pointer and a slow sway.
+    // The measurement plane (parcel, cloud face, level lines) never moves.
+    let parTarget = 0
+    let par = 0
+    // Fraction of recent frames that ran slowly; above half, the costliest depth effects are skipped.
+    let slowness = 0
+    const onPointer = (e: PointerEvent) => {
+      const rect = wrap.getBoundingClientRect()
+      parTarget = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1))
+    }
+    const onLeave = () => {
+      parTarget = 0
+    }
+    wrap.addEventListener('pointermove', onPointer)
+    wrap.addEventListener('pointerleave', onLeave)
     let lastZ = latest.current.parcelZM
     let stretch = 0
     let raf = 0
@@ -155,6 +192,9 @@ export function AtmosphereCanvas(props: Props) {
       // Ease view height and cloud geometry so changes glide instead of jumping.
       const ease = 1 - Math.exp(-dt * 7)
       zMaxSmooth += ((expanded ? 30000 : 16000) - zMaxSmooth) * ease
+      slowness = slowness * 0.96 + (dt > 0.03 ? 0.04 : 0)
+      const lowDetail = slowness > 0.5
+      par += ((calm ? 0 : parTarget + Math.sin(t * 0.22) * 0.3) - par) * Math.min(1, dt * 4)
       const zMax = zMaxSmooth
       if (cloud.type !== 'none') {
         if (smooth.alpha < 0.02) {
@@ -172,7 +212,7 @@ export function AtmosphereCanvas(props: Props) {
       const padL = narrow ? 40 : 52
       const padR = narrow ? 54 : 66
       const padT = 10
-      const groundH = narrow ? 38 : 46
+      const groundH = narrow ? 48 : 68
       const groundY = height - groundH
       const plotW = width - padL - padR
       const yOf = (zM: number): number => groundY - (zM / zMax) * (groundY - padT)
@@ -220,12 +260,12 @@ export function AtmosphereCanvas(props: Props) {
         const twinkle = calm ? 0.8 : 0.55 + 0.45 * Math.sin(t * 2.2 + st.phase)
         ctx.fillStyle = `rgba(255,255,255,${0.85 * depth * twinkle})`
         ctx.beginPath()
-        ctx.arc(padL + 12 + st.x * (plotW - 24), yOf(st.z), st.size, 0, Math.PI * 2)
+        ctx.arc(padL + 12 + st.x * (plotW - 24) + par * 2, yOf(st.z), st.size, 0, Math.PI * 2)
         ctx.fill()
       }
       // A stylised sun with slowly turning rays (decoration).
       {
-        const sx = padL + plotW * 0.4
+        const sx = padL + plotW * 0.4 + par * 4
         const sy = yOf(zMax * 0.64)
         const sr = narrow ? 11 : 15
         const halo = ctx.createRadialGradient(sx, sy, sr * 0.6, sx, sy, sr * 3.2)
@@ -303,74 +343,220 @@ export function AtmosphereCanvas(props: Props) {
         ctx.fillRect(padL + stripW, y0, plotW - stripW, Math.max(2, y1 - y0))
       }
 
-      // ---------- Ground: Gulf and land (decoration, except the heat shimmer) ----------
+      // ---------- Ground: a small stage set receding toward the horizon (decoration, except the heat shimmer) ----------
       const coastX = padL + plotW * 0.5
-      const sea = ctx.createLinearGradient(0, groundY, 0, height)
-      sea.addColorStop(0, '#1c9cc4')
-      sea.addColorStop(1, '#0a3a5c')
+      const hz = groundY // horizon = the surface at the measurement plane
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(padL, padT, plotW, height - padT)
+      ctx.clip()
+
+      // Far layer: haze, a distant skyline and an offshore platform, well behind the parcel.
+      const haze = ctx.createLinearGradient(0, hz - 52, 0, hz)
+      haze.addColorStop(0, 'rgba(255,255,255,0)')
+      haze.addColorStop(1, 'rgba(255,255,255,0.34)')
+      ctx.fillStyle = haze
+      ctx.fillRect(padL, hz - 52, plotW, 52)
+      const far = par * 6
+      ctx.fillStyle = 'rgba(70,104,150,0.5)'
+      for (let i = 0; i < 16; i++) {
+        const q = PUFFS[i * 7]
+        const bw = 7 + q.r * 9
+        const bh = 3 + ((q.x + 1) / 2) * (i % 5 === 0 ? 13 : 7)
+        ctx.fillRect(coastX + 46 + i * ((plotW * 0.5 - 56) / 16) + far, hz - 4 - bh, bw, bh)
+      }
+      {
+        const ox = padL + plotW * 0.33 + far
+        ctx.fillRect(ox - 7, hz - 7, 14, 3)
+        ctx.fillRect(ox - 6, hz - 4, 1.5, 4)
+        ctx.fillRect(ox + 4.5, hz - 4, 1.5, 4)
+        ctx.fillRect(ox - 1, hz - 15, 2, 8)
+      }
+
+      // Sea: lighter at the horizon, darker and choppier toward the viewer.
+      const sea = ctx.createLinearGradient(0, hz, 0, height)
+      sea.addColorStop(0, '#6fd0e6')
+      sea.addColorStop(0.3, '#229ec6')
+      sea.addColorStop(1, '#0a3f66')
       ctx.fillStyle = sea
-      ctx.fillRect(padL, groundY, plotW, groundH)
-      // Layered rolling swell.
+      ctx.fillRect(padL, hz, plotW, groundH)
       const swell = (row: number, x: number): number =>
-        Math.sin(x * 0.055 + t * (1.4 - row * 0.25) + row * 1.7) * (2.2 - row * 0.4) + Math.sin(x * 0.13 - t * 0.9 + row) * 0.8
-      const waveColors = ['#2bb3d6', '#1787ad', '#0f6388']
-      for (let row = 0; row < 3; row++) {
-        const yy = groundY + 3 + row * 11
+        Math.sin(x * (0.12 - row * 0.02) + t * (1.5 - row * 0.2) + row * 1.7) * (0.8 + row * 0.75) + Math.sin(x * 0.11 - t * 0.9 + row) * (0.3 + row * 0.2)
+      const rowY = [0.07, 0.2, 0.38, 0.6, 0.86]
+      const waveColors = ['#4fbfdc', '#2aa5cb', '#1787b0', '#0f6a92', '#0b5078']
+      for (let row = 0; row < rowY.length; row++) {
+        const yy = hz + rowY[row] * groundH
+        const slide = -par * (2 + row * 4)
         ctx.fillStyle = waveColors[row]
         ctx.beginPath()
         ctx.moveTo(padL, height)
-        for (let x = padL; x <= coastX + 6; x += 4) ctx.lineTo(x, yy + (calm ? 0 : swell(row, x)))
-        ctx.lineTo(coastX + 6, height)
+        for (let x = padL; x <= padL + plotW; x += 4) ctx.lineTo(x, yy + (calm ? 0 : swell(row, x + slide)))
+        ctx.lineTo(padL + plotW, height)
         ctx.closePath()
         ctx.fill()
-        ctx.strokeStyle = 'rgba(255,255,255,0.55)'
-        ctx.lineWidth = 1.25
+        ctx.strokeStyle = `rgba(255,255,255,${0.3 + row * 0.09})`
+        ctx.lineWidth = 0.8 + row * 0.25
         ctx.beginPath()
-        for (let x = padL; x <= coastX + 6; x += 4) {
-          const yw = yy + (calm ? 0 : swell(row, x))
+        for (let x = padL; x <= padL + plotW; x += 4) {
+          const yw = yy + (calm ? 0 : swell(row, x + slide))
           if (x === padL) ctx.moveTo(x, yw)
           else ctx.lineTo(x, yw)
         }
         ctx.stroke()
       }
-      const land = ctx.createLinearGradient(0, groundY - 5, 0, height)
-      land.addColorStop(0, '#7fb35a')
-      land.addColorStop(0.22, '#e3c98a')
-      land.addColorStop(1, '#a3844e')
+      // Sun glitter on the water.
+      for (let i = 0; i < 12; i++) {
+        const gx = padL + plotW * 0.4 + Math.sin(i * 12.9) * (10 + i * 5) - par * i
+        const gy = hz + 4 + (i / 12) * (groundH - 10)
+        const a = calm ? 0.35 : 0.2 + 0.4 * Math.max(0, Math.sin(t * 3.1 + i * 2.3))
+        ctx.fillStyle = `rgba(255,244,190,${a})`
+        ctx.fillRect(gx, gy, 5 + i * 0.9, 1.3)
+      }
+
+      // Sailboat with its reflection, bobbing on the swell.
+      {
+        const bx0 = padL + plotW * 0.17 - par * 5
+        const by0 = hz + groundH * 0.3 + (calm ? 0 : swell(1, bx0))
+        const tilt = calm ? 0 : Math.sin(t * 1.4) * 0.07
+        const drawBoat = (flip: number, alpha: number) => {
+          ctx.save()
+          ctx.globalAlpha = alpha
+          ctx.translate(bx0, by0)
+          ctx.scale(1.15, 1.15 * flip)
+          ctx.rotate(tilt * flip)
+          ctx.strokeStyle = OUTLINE
+          ctx.lineWidth = 1.2
+          ctx.fillStyle = '#ffffff'
+          ctx.beginPath()
+          ctx.moveTo(1, -22)
+          ctx.lineTo(13, -3)
+          ctx.lineTo(1, -3)
+          ctx.closePath()
+          ctx.fill()
+          ctx.stroke()
+          ctx.fillStyle = '#ffd166'
+          ctx.beginPath()
+          ctx.moveTo(-1, -18)
+          ctx.lineTo(-9, -3)
+          ctx.lineTo(-1, -3)
+          ctx.closePath()
+          ctx.fill()
+          ctx.stroke()
+          const hull = ctx.createLinearGradient(0, -1, 0, 5)
+          hull.addColorStop(0, '#ff6b8b')
+          hull.addColorStop(1, '#b8284c')
+          ctx.fillStyle = hull
+          ctx.beginPath()
+          ctx.moveTo(-12, -1)
+          ctx.lineTo(15, -1)
+          ctx.lineTo(10, 5)
+          ctx.lineTo(-8, 5)
+          ctx.closePath()
+          ctx.fill()
+          ctx.stroke()
+          ctx.restore()
+        }
+        ctx.save()
+        ctx.translate(0, 9)
+        drawBoat(-1, 0.22)
+        ctx.restore()
+        drawBoat(1, 1)
+      }
+
+      // Land: a sandy shelf that comes forward, with its own shadow on the water.
+      const landShift = -par * 3
+      const shore = (ctx2: CanvasRenderingContext2D, dx: number, dy: number) => {
+        ctx2.beginPath()
+        ctx2.moveTo(coastX - 60 + landShift * 2 + dx, height + dy)
+        ctx2.quadraticCurveTo(coastX - 34 + landShift + dx, hz + groundH * 0.45 + dy, coastX - 6 + dx, hz + 7 + dy)
+        ctx2.quadraticCurveTo(coastX + 10 + dx, hz - 5 + dy, coastX + 36 + dx, hz - 4 + dy)
+        ctx2.lineTo(padL + plotW + dx, hz - 4 + dy)
+        ctx2.lineTo(padL + plotW + dx, height + dy)
+        ctx2.closePath()
+      }
+      ctx.fillStyle = 'rgba(6,28,56,0.35)'
+      shore(ctx, -7, 4)
+      ctx.fill()
+      const land = ctx.createLinearGradient(0, hz - 5, 0, height)
+      land.addColorStop(0, '#8cc264')
+      land.addColorStop(0.14, '#6fa551')
+      land.addColorStop(0.2, '#f0d79a')
+      land.addColorStop(1, '#b98f52')
       ctx.fillStyle = land
-      ctx.strokeStyle = OUTLINE
+      shore(ctx, 0, 0)
+      ctx.fill()
+      // Lit edge along the top of the shelf.
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)'
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.moveTo(coastX - 6, hz + 7)
+      ctx.quadraticCurveTo(coastX + 10, hz - 5, coastX + 36, hz - 4)
+      ctx.lineTo(padL + plotW, hz - 4)
+      ctx.stroke()
+      // Wet sand and foam where the swell meets the beach.
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)'
       ctx.lineWidth = 2
       ctx.beginPath()
-      ctx.moveTo(coastX - 16, height)
-      ctx.lineTo(coastX - 16, groundY + 8)
-      ctx.quadraticCurveTo(coastX + 6, groundY - 5, coastX + 34, groundY - 4)
-      ctx.lineTo(padL + plotW, groundY - 4)
-      ctx.lineTo(padL + plotW, height)
-      ctx.closePath()
-      ctx.fill()
-      ctx.beginPath()
-      ctx.moveTo(coastX - 16, groundY + 8)
-      ctx.quadraticCurveTo(coastX + 6, groundY - 5, coastX + 34, groundY - 4)
-      ctx.lineTo(padL + plotW, groundY - 4)
+      const lap = calm ? 0 : Math.sin(t * 1.3) * 2.5
+      ctx.moveTo(coastX - 60 + landShift * 2 - 3 + lap, height)
+      ctx.quadraticCurveTo(coastX - 36 + landShift + lap, hz + groundH * 0.45, coastX - 9 + lap * 0.4, hz + 9)
       ctx.stroke()
-      // Palm trees swaying.
-      const palm = (px: number, hgt: number, phase: number) => {
-        const sway = calm ? 0 : Math.sin(t * 1.1 + phase) * 3
-        const baseY = groundY - 4
-        const topX = px + 4 + sway
-        const topY = baseY - hgt
+
+      // Stilt houses in the middle distance.
+      const house = (hx: number, hy: number, sc: number, color: string) => {
+        ctx.save()
+        ctx.translate(hx - par * 2, hy)
+        ctx.scale(sc, sc)
+        ctx.fillStyle = 'rgba(40,30,20,0.25)'
+        ctx.beginPath()
+        ctx.ellipse(6, 1, 13, 2.5, 0, 0, Math.PI * 2)
+        ctx.fill()
         ctx.strokeStyle = '#6b4a2b'
-        ctx.lineWidth = 3
+        ctx.lineWidth = 1.2
+        for (const lx of [-6, 0, 6]) {
+          ctx.beginPath()
+          ctx.moveTo(lx, 0)
+          ctx.lineTo(lx, -6)
+          ctx.stroke()
+        }
+        ctx.fillStyle = color
+        ctx.fillRect(-8, -14, 16, 8)
+        ctx.fillStyle = 'rgba(0,0,0,0.18)'
+        ctx.fillRect(4, -14, 4, 8)
+        ctx.fillStyle = '#8a4b3a'
+        ctx.beginPath()
+        ctx.moveTo(-10, -14)
+        ctx.lineTo(0, -21)
+        ctx.lineTo(10, -14)
+        ctx.closePath()
+        ctx.fill()
+        ctx.restore()
+      }
+      house(padL + plotW * 0.86, hz + 3, narrow ? 0.7 : 0.9, '#f7b267')
+      house(padL + plotW * 0.92, hz + 8, narrow ? 0.85 : 1.1, '#9ad1d4')
+
+      // Palm trees at two depths.
+      const palm = (px: number, baseY: number, hgt: number, phase: number, depth: number) => {
+        const sway = calm ? 0 : Math.sin(t * 1.1 + phase) * 3
+        const bx = px - par * depth
+        const topX = bx + 4 + sway
+        const topY = baseY - hgt
+        ctx.fillStyle = 'rgba(40,30,20,0.28)'
+        ctx.beginPath()
+        ctx.ellipse(bx + hgt * 0.35, baseY + 1.5, hgt * 0.5, 2.5, 0, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.strokeStyle = '#7a5631'
+        ctx.lineWidth = Math.max(2.5, hgt * 0.13)
         ctx.lineCap = 'round'
         ctx.beginPath()
-        ctx.moveTo(px, baseY)
-        ctx.quadraticCurveTo(px + 1, baseY - hgt * 0.5, topX, topY)
+        ctx.moveTo(bx, baseY)
+        ctx.quadraticCurveTo(bx + 1, baseY - hgt * 0.5, topX, topY)
         ctx.stroke()
-        ctx.strokeStyle = '#2f7d3b'
-        ctx.lineWidth = 2.5
-        for (let i = 0; i < 5; i++) {
-          const a = -Math.PI * 0.95 + (i / 4) * Math.PI * 0.9 + sway * 0.03
-          const len = hgt * 0.55
+        for (let i = 0; i < 6; i++) {
+          const a = -Math.PI * 0.98 + (i / 5) * Math.PI * 0.96 + sway * 0.03
+          const len = hgt * 0.6
+          ctx.strokeStyle = i % 2 === 0 ? '#2f8a43' : '#3fa857'
+          ctx.lineWidth = Math.max(2, hgt * 0.11)
           ctx.beginPath()
           ctx.moveTo(topX, topY)
           ctx.quadraticCurveTo(topX + Math.cos(a) * len * 0.6, topY + Math.sin(a) * len * 0.6 - 3, topX + Math.cos(a) * len, topY + Math.sin(a) * len * 0.5 + 3)
@@ -378,8 +564,9 @@ export function AtmosphereCanvas(props: Props) {
         }
         ctx.lineCap = 'butt'
       }
-      palm(padL + plotW * 0.72, narrow ? 15 : 20, 0)
-      palm(padL + plotW * 0.78, narrow ? 11 : 15, 1.7)
+      palm(padL + plotW * 0.7, hz - 3, narrow ? 13 : 17, 0, 2)
+      palm(padL + plotW * 0.79, hz + groundH * 0.3, narrow ? 22 : 31, 1.7, 7)
+
       // Heat shimmer over the land: stronger when the surface is heating the parcel (model input).
       if (s.heatingExcessC > 0.05 && !calm) {
         const hx = padL + plotW * 0.6
@@ -396,43 +583,6 @@ export function AtmosphereCanvas(props: Props) {
           }
           ctx.stroke()
         }
-      }
-      // Sailboat bobbing on the swell.
-      {
-        const bx0 = padL + plotW * 0.17
-        const by0 = groundY + 6 + (calm ? 0 : swell(0, bx0))
-        const tilt = calm ? 0 : Math.sin(t * 1.4) * 0.07
-        ctx.save()
-        ctx.translate(bx0, by0)
-        ctx.rotate(tilt)
-        ctx.strokeStyle = OUTLINE
-        ctx.lineWidth = 1.5
-        ctx.fillStyle = '#ffffff'
-        ctx.beginPath()
-        ctx.moveTo(1, -22)
-        ctx.lineTo(13, -3)
-        ctx.lineTo(1, -3)
-        ctx.closePath()
-        ctx.fill()
-        ctx.stroke()
-        ctx.fillStyle = '#ffd166'
-        ctx.beginPath()
-        ctx.moveTo(-1, -18)
-        ctx.lineTo(-9, -3)
-        ctx.lineTo(-1, -3)
-        ctx.closePath()
-        ctx.fill()
-        ctx.stroke()
-        ctx.fillStyle = '#ef476f'
-        ctx.beginPath()
-        ctx.moveTo(-12, -1)
-        ctx.lineTo(15, -1)
-        ctx.lineTo(10, 5)
-        ctx.lineTo(-8, 5)
-        ctx.closePath()
-        ctx.fill()
-        ctx.stroke()
-        ctx.restore()
       }
       // Gulls gliding over the water.
       if (!calm) {
@@ -452,6 +602,24 @@ export function AtmosphereCanvas(props: Props) {
           ctx.lineCap = 'butt'
         }
       }
+      // Foreground dune grass, closest to the viewer.
+      for (let i = 0; i < 9; i++) {
+        const q = PUFFS[i * 11 + 3]
+        const gx = padL + plotW * (0.62 + i * 0.045) - par * 13
+        const sway = calm ? 0 : Math.sin(t * 1.8 + q.phase) * 3
+        ctx.strokeStyle = i % 2 === 0 ? '#4d8f3f' : '#6aa84f'
+        ctx.lineWidth = 1.6
+        ctx.lineCap = 'round'
+        for (let b = -1; b <= 1; b++) {
+          const hgt = 9 + q.r * 9
+          ctx.beginPath()
+          ctx.moveTo(gx + b * 2, height)
+          ctx.quadraticCurveTo(gx + b * 3, height - hgt * 0.6, gx + b * 5 + sway, height - hgt)
+          ctx.stroke()
+        }
+        ctx.lineCap = 'butt'
+      }
+      ctx.restore()
       text('Gulf of Mexico', padL + plotW * 0.27, height - 11, { color: '#e0f2fe', size: narrow ? 10 : 11.5, align: 'center' })
       text('Galveston coast', padL + plotW * 0.76, height - 11, { color: '#fffbeb', size: narrow ? 10 : 11.5, align: 'center' })
 
@@ -514,14 +682,14 @@ export function AtmosphereCanvas(props: Props) {
             lctx.ellipse(cx, yBase, baseHalf * 0.7, Math.max(1.5, h), 0, Math.PI, 0)
             lctx.fill()
           } else {
-            const rowGap = 6
+            const rowGap = 8
             const rows = Math.floor(h / rowGap) + 1
             for (let k = 0; k < rows; k++) {
               const hp = k * rowGap
               const f = Math.min(1, hp / h)
               const half = halfAt(f)
               const inAnvil = smooth.anvil > 0.3 && f > anvilStart + (1 - anvilStart) * 0.3
-              const rBase = inAnvil ? 9 : Math.max(8, Math.min(half * 0.5, 22))
+              const rBase = inAnvil ? 13 : Math.max(9, Math.min(half * 0.5, 24))
               // Enough overlapping puffs to fill the row solidly, edge to edge.
               const n = Math.max(2, Math.ceil((2 * half) / (rBase * 0.8)))
               for (let j = 0; j < n; j++) {
@@ -580,17 +748,25 @@ export function AtmosphereCanvas(props: Props) {
             lctx.clip()
           }
           if (cartoon) {
-            lctx.fillStyle = OUTLINE
-            for (const [x, y, r] of pending) {
+            // Back layer: the far side of the cloud, peeking out with the parallax.
+            const bx = 6 + par * 6
+            lctx.fillStyle = '#93a9c9'
+            for (const [x, y, r] of lowDetail ? [] : pending) {
               lctx.beginPath()
-              lctx.arc(x, y, r * billow(x, y) + 2.4, 0, Math.PI * 2)
+              lctx.arc(x + bx, y - 5, r * billow(x, y) * 1.05, 0, Math.PI * 2)
               lctx.fill()
             }
-            lctx.fillStyle = '#ffffff'
+            // Soft rim so the near face separates from the back layer.
+            lctx.fillStyle = 'rgba(39,69,111,0.85)'
             for (const [x, y, r] of pending) {
               lctx.beginPath()
-              lctx.arc(x, y, r * billow(x, y), 0, Math.PI * 2)
+              lctx.arc(x, y, r * billow(x, y) + 1.5, 0, Math.PI * 2)
               lctx.fill()
+            }
+            // Near face: every puff is a small lit sphere, light from the upper left.
+            for (const [x, y, r] of pending) {
+              const rr = r * billow(x, y)
+              lctx.drawImage(sprite, x - rr, y - rr, rr * 2, rr * 2)
             }
           } else {
             for (const [x, y, r] of pending) {
@@ -606,19 +782,13 @@ export function AtmosphereCanvas(props: Props) {
           lctx.restore()
         }
 
-        // Cel shading: sunlit top, two flat bands of shadow toward the base.
+        // Shade the underside: clouds are darker where less light gets through.
         lctx.globalCompositeOperation = 'source-atop'
-        // Keep the shadow bands near the base, however tall the cloud is.
-        if (cartoon) shadeTop = Math.max(shadeTop, shadeBottom - 150)
+        if (cartoon) shadeTop = Math.max(shadeTop, shadeBottom - 230)
         const shade = lctx.createLinearGradient(0, shadeTop, 0, shadeBottom + 1)
-        const a1 = baseDarkness * 0.4
-        const a2 = baseDarkness * 0.95
-        shade.addColorStop(0, 'rgba(96,120,160,0)')
-        shade.addColorStop(0.52, 'rgba(96,120,160,0)')
-        shade.addColorStop(0.56, `rgba(96,120,160,${a1})`)
-        shade.addColorStop(0.8, `rgba(96,120,160,${a1})`)
-        shade.addColorStop(0.84, `rgba(78,98,138,${a2})`)
-        shade.addColorStop(1, `rgba(78,98,138,${a2})`)
+        shade.addColorStop(0, 'rgba(70,92,134,0)')
+        shade.addColorStop(0.5, 'rgba(70,92,134,0)')
+        shade.addColorStop(1, `rgba(62,82,122,${Math.min(0.62, baseDarkness)})`)
         lctx.fillStyle = shade
         lctx.fillRect(0, 0, width, height)
         lctx.globalCompositeOperation = 'source-over'
@@ -627,8 +797,36 @@ export function AtmosphereCanvas(props: Props) {
         ctx.beginPath()
         ctx.rect(padL + stripW, padT, plotW - stripW, height - padT)
         ctx.clip()
-        ctx.globalAlpha = smooth.alpha * (smooth.type === 'cirrostratus' ? 0.6 : 0.96)
+        if (cartoon && pending.length > 0) {
+          // Shadow the cloud casts on the surface, down-sun of it.
+          let lo = Infinity
+          let hi = -Infinity
+          for (const [x, , r] of pending) {
+            lo = Math.min(lo, x - r)
+            hi = Math.max(hi, x + r)
+          }
+          ctx.globalAlpha = smooth.alpha
+          ctx.fillStyle = `rgba(6,22,48,${Math.min(0.34, 0.14 + depthM / 30000)})`
+          ctx.beginPath()
+          ctx.ellipse((lo + hi) / 2 + 16, groundY + groundH * 0.42, Math.max(8, ((hi - lo) / 2) * 0.92), Math.max(3, groundH * 0.13), 0, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        ctx.globalAlpha = smooth.alpha * (smooth.type === 'cirrostratus' ? 0.6 : 0.97)
         ctx.setTransform(1, 0, 0, 1, 0, 0)
+        if (cartoon && !lowDetail) {
+          // Lift the cloud off the sky like a layer of a stage set: a dark copy, offset down-sun.
+          sctx.setTransform(1, 0, 0, 1, 0, 0)
+          sctx.globalCompositeOperation = 'copy'
+          sctx.drawImage(layer, 0, 0)
+          sctx.globalCompositeOperation = 'source-in'
+          sctx.fillStyle = 'rgb(8,22,56)'
+          sctx.fillRect(0, 0, shadowLayer.width, shadowLayer.height)
+          sctx.globalCompositeOperation = 'source-over'
+          const full = ctx.globalAlpha
+          ctx.globalAlpha = full * 0.26
+          ctx.drawImage(shadowLayer, 9 * dpr, 12 * dpr)
+          ctx.globalAlpha = full
+        }
         ctx.drawImage(layer, 0, 0)
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
         if (cartoon && clipY !== null && pending.length > 0) {
@@ -796,6 +994,14 @@ export function AtmosphereCanvas(props: Props) {
         ctx.stroke()
         ctx.setLineDash([])
       }
+      // The parcel's shadow on the surface: smaller and fainter the higher it is.
+      {
+        const lift = Math.min(1, parcelZM / zMax)
+        ctx.fillStyle = `rgba(6,22,48,${0.34 * (1 - lift * 0.75)})`
+        ctx.beginPath()
+        ctx.ellipse(cx + 5 + lift * 14, groundY + groundH * 0.3, r * (1.05 - lift * 0.45), Math.max(2, r * 0.3 * (1 - lift * 0.4)), 0, 0, Math.PI * 2)
+        ctx.fill()
+      }
       // Squash and stretch with vertical motion (decoration; the centre stays at the calculated height).
       const vz = dt > 0 ? (parcelZM - lastZ) / dt : 0
       const targetStretch = calm ? 0 : Math.max(-0.14, Math.min(0.16, vz / 9000))
@@ -819,12 +1025,28 @@ export function AtmosphereCanvas(props: Props) {
       const glow = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r)
       glow.addColorStop(0, css([Math.min(255, core[0] + 50), Math.min(255, core[1] + 50), Math.min(255, core[2] + 40)], 0.95))
       glow.addColorStop(1, css(core, lv.saturated ? 0.7 : 0.82))
+      ctx.shadowColor = 'rgba(8,22,56,0.45)'
+      ctx.shadowBlur = 12 * dpr
+      ctx.shadowOffsetX = 4 * dpr
+      ctx.shadowOffsetY = 7 * dpr
       ctx.fillStyle = glow
       ctx.beginPath()
       ctx.arc(0, 0, r, 0, Math.PI * 2)
       ctx.fill()
+      ctx.shadowColor = 'transparent'
+      ctx.shadowBlur = 0
+      ctx.shadowOffsetX = 0
+      ctx.shadowOffsetY = 0
+      // Shaded underside so it reads as a ball.
+      const under = ctx.createRadialGradient(-r * 0.3, -r * 0.4, r * 0.5, 0, 0, r)
+      under.addColorStop(0, 'rgba(10,25,60,0)')
+      under.addColorStop(1, 'rgba(10,25,60,0.32)')
+      ctx.fillStyle = under
+      ctx.beginPath()
+      ctx.arc(0, 0, r, 0, Math.PI * 2)
+      ctx.fill()
       ctx.strokeStyle = OUTLINE
-      ctx.lineWidth = 2.5
+      ctx.lineWidth = 2
       ctx.stroke()
       // Glossy highlight.
       ctx.fillStyle = 'rgba(255,255,255,0.55)'
@@ -979,6 +1201,15 @@ export function AtmosphereCanvas(props: Props) {
         text('lifted by force', cx, py + r + 30, { align: 'center', size: 9.5, color: 'rgba(255,255,255,0.95)' })
       }
 
+      // Vignette: darker corners pull the eye into the scene.
+      {
+        const vg = ctx.createRadialGradient(padL + plotW / 2, (padT + height) / 2, Math.min(plotW, height) * 0.45, padL + plotW / 2, (padT + height) / 2, Math.max(plotW, height) * 0.75)
+        vg.addColorStop(0, 'rgba(4,10,30,0)')
+        vg.addColorStop(1, 'rgba(4,10,30,0.3)')
+        ctx.fillStyle = vg
+        ctx.fillRect(padL, padT, plotW, height - padT)
+      }
+
       // Frame
       ctx.strokeStyle = 'rgba(148,163,184,0.35)'
       ctx.lineWidth = 1
@@ -990,6 +1221,8 @@ export function AtmosphereCanvas(props: Props) {
     return () => {
       cancelAnimationFrame(raf)
       observer.disconnect()
+      wrap.removeEventListener('pointermove', onPointer)
+      wrap.removeEventListener('pointerleave', onLeave)
     }
   }, [])
 

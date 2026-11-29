@@ -147,7 +147,7 @@ export function ProfileCharts({ model, parcelZM, units, expanded, showDryParcel,
             : 'Height is on the left, temperature along the bottom. The line shows how the parcel cools as it rises.'}
         </p>
         <div className="h-72">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <LineChart layout="vertical" data={data} margin={{ top: 4, right: 14, bottom: 14, left: 0 }}>
               <CartesianGrid stroke={COLOR.grid} />
               <XAxis
@@ -183,7 +183,7 @@ export function ProfileCharts({ model, parcelZM, units, expanded, showDryParcel,
             The parcel's humidity is calculated as it rises. The environment's humidity aloft is the profile you set.
           </p>
           <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <LineChart layout="vertical" data={data} margin={{ top: 4, right: 14, bottom: 14, left: 0 }}>
                 <CartesianGrid stroke={COLOR.grid} />
                 <XAxis

@@ -270,7 +270,9 @@ idealised parcel.
   The environment does not respond to the parcel.
 - Clouds aloft that are unrelated to the surface parcel (altocumulus, cirrus
   and so on) are not yet drawn.
-- Cloud shapes, widths and the horizontal scale are artistic.
+- Cloud shapes, widths and the horizontal scale are artistic. The cloud view is
+  drawn as a layered stage set with lighting, shadows and parallax; only the
+  front plane (parcel, cloud face, marked levels) carries calculated heights.
 
 ## Tests
 
