@@ -303,10 +303,11 @@ function FrontView({ result, units, windUnit }: Omit<Props, 'scene'>) {
   const f = result.front
   const t = s.frontHour
   const seaY = 300
-  const boatX = 400
-  // The front comes from the left (north-west). Before it arrives (t < 0) it is still to the left of the boat,
-  // so the boat sits in the warm air; afterwards it has moved on to the right and the boat is in the cold air.
-  const xf = boatX + frontPositionRelativeToObserver(t, 46)
+  // Drawn from the front's point of view: the front stays in the middle of the picture and the boat
+  // travels left to right through it — from the warm air on the left into the cold air on the right.
+  // (In reality the front sweeps over a boat that is nearly standing still; only the relative motion is shown.)
+  const xf = 400
+  const boatX = xf + frontPositionRelativeToObserver(t, 30)
   // Pressure trace across the whole passage.
   const traceX = (h: number): number => 60 + ((h + 12) / 24) * 420
   const traceY = (hPa: number): number => 432 - (hPa - 1000) * 3.1
@@ -322,6 +323,8 @@ function FrontView({ result, units, windUnit }: Omit<Props, 'scene'>) {
   return (
     <>
       <rect width={W} height={seaY} fill={stormy ? 'url(#storm)' : 'url(#day)'} />
+      {/* The weather is drawn with cold air on the left, then mirrored so the cold air is on the right. */}
+      <g transform={`translate(${2 * xf} 0) scale(-1 1)`}>
       {/* High cloud well ahead of the front, lowering toward it */}
       <path d={`M${xf + 90},118 Q${xf + 300},60 ${xf + 560},52 L${xf + 620},66 Q${xf + 320},84 ${xf + 110},140 Z`} fill="rgba(255,255,255,0.5)" />
       <path d={`M${xf + 40},170 Q${xf + 170},120 ${xf + 300},112 L${xf + 320},132 Q${xf + 180},150 ${xf + 60},196 Z`} fill="rgba(226,232,240,0.75)" />
@@ -337,8 +340,10 @@ function FrontView({ result, units, windUnit }: Omit<Props, 'scene'>) {
       {/* Fair-weather cumulus behind */}
       <Cumulus x={xf - 240} y={seaY - 150} w={34} h={16} />
       <Cumulus x={xf - 400} y={seaY - 150} w={28} h={13} />
-      <Label x={Math.max(70, Math.min(xf - 150, 730))} y={seaY - 62} anchor="middle" size={13} color="#dbeafe">cold, dry air</Label>
-      <Label x={Math.min(730, Math.max(xf + 210, 80))} y={seaY - 62} anchor="middle" size={13} color="#fff7ed">warm, humid air</Label>
+      </g>
+      <Label x={xf + 250} y={seaY - 62} anchor="middle" size={13} color="#dbeafe">cold, dry air</Label>
+      <Label x={xf - 250} y={seaY - 62} anchor="middle" size={13} color="#fff7ed">warm, humid air</Label>
+      <Label x={W - 14} y={24} anchor="end" size={12} weight={500} color="#e2e8f0">your boat’s track through the front →</Label>
       <Sea y={seaY} />
       <Boat x={boatX} y={seaY + 4} />
       <rect x={0} y={340} width={W} height={H - 340} fill="rgba(7,13,28,0.9)" />
@@ -365,7 +370,7 @@ function FrontView({ result, units, windUnit }: Omit<Props, 'scene'>) {
       />
       <text x={dial.x + 44} y={dial.y - 4} fontSize={13} fill="#cbd5e1">Wind</text>
       <text x={dial.x + 44} y={dial.y + 16} fontSize={16} fontWeight={700} fill="#fff">{compassPoint(f.wind.fromDeg)} {fmtWindSpeed(f.wind.speedKt, windUnit)}</text>
-      <Label x={14} y={24} size={13} weight={500} color="#e2e8f0">Side view, looking north-east · conceptual</Label>
+      <Label x={14} y={24} size={13} weight={500} color="#e2e8f0">Side view, looking south-west · conceptual</Label>
     </>
   )
 }

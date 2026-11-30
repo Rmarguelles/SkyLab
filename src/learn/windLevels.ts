@@ -311,7 +311,7 @@ export const WIND_LEVELS: WindLevel[] = [
     concept: 'A front is the edge of a different air mass. Its passage follows a recognisable order: falling pressure, a sudden wind shift, then colder, drier air.',
     intro: [
       'Lows drag boundaries with them. A cold front is the leading edge of colder, drier air pushing under the warm, humid air ahead of it — on the Texas coast, usually arriving from the north-west.',
-      'This level is a conceptual demonstration: the order of events is typical, the numbers are illustrative. Use the time slider to move a front across your boat and watch the barometer, the wind arrow, the thermometer and the sky.',
+      'This level is a conceptual demonstration: the order of events is typical, the numbers are illustrative. Use the time slider to carry your boat left to right through the front — out of the warm air and into the cold — and watch the barometer, the wind arrow, the thermometer and the sky. (In reality it is the front that moves over you; the picture just shows the two of you passing.)',
     ],
     scene: 'front',
     start: make({ frontHour: -11, frontStrength: 2 }),

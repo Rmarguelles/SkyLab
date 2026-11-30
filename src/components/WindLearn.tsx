@@ -162,7 +162,7 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
             <WindScene scene={scene} result={result} units={units} windUnit={windUnit} />
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pt-2 text-[11px] text-slate-400">
               {scene === 'front' ? (
-                <span className="flex items-center gap-1.5"><Provenance kind="illustration" /> conceptual sequence; numbers are illustrative, not calculated</span>
+                <span className="flex items-center gap-1.5"><Provenance kind="illustration" /> conceptual sequence; numbers are illustrative, not calculated. Shown relative to the front: really the front sweeps over a boat that barely moves.</span>
               ) : (
                 <>
                   <span className="flex items-center gap-1.5"><Provenance kind="calculated" /> arrow directions and speeds{scene === 'outflow' || scene === 'storm' ? ', gust-front position' : ''}</span>
