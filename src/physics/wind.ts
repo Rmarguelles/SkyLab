@@ -278,3 +278,13 @@ export function coldFrontState(hours: number, strength: number): FrontState {
   else { phase = 'well-behind'; sky = 'Clear, dry and sharply visible; a few flat cumulus' }
   return { phase, pressureHpa, wind, tempC, dewPointC, sky }
 }
+
+/**
+ * Where the front is relative to the observer, in the direction it is moving
+ * (positive = it has already passed and is moving away; negative = still
+ * approaching). The picture and the read-outs both use this, so the observer
+ * is drawn in the cold air exactly when the read-outs say the air has changed.
+ */
+export function frontPositionRelativeToObserver(hours: number, unitsPerHour = 1): number {
+  return hours * unitsPerHour
+}

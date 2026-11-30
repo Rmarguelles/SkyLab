@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  coastalBreeze, coldFrontState, coriolisParameter, densityCurrentSpeed, evaporativeCoolingC,
+  coastalBreeze, coldFrontState, frontPositionRelativeToObserver, coriolisParameter, densityCurrentSpeed, evaporativeCoolingC,
   GALVESTON_LATITUDE, lowBearingFromSurfaceWind, pressureWind, stormOutflow, wetBulbC,
 } from '../wind'
 
@@ -124,5 +124,18 @@ describe('conceptual cold front', () => {
   it('is stronger for a stronger front', () => {
     expect(coldFrontState(0.2, 3).wind.speedKt).toBeGreaterThan(coldFrontState(0.2, 1).wind.speedKt)
     expect(coldFrontState(6, 3).tempC).toBeLessThan(coldFrontState(6, 1).tempC)
+  })
+})
+
+describe('cold-front picture agrees with its read-outs', () => {
+  it('puts the observer in the warm air before the front and the cold air after it', () => {
+    for (const hours of [-10, -3.1, -0.5, 0.5, 2.6, 9]) {
+      const frontHasPassed = frontPositionRelativeToObserver(hours) > 0
+      const airHasChanged = coldFrontState(hours, 2).tempC < coldFrontState(-12, 2).tempC
+      expect(frontHasPassed).toBe(airHasChanged)
+      // North-westerly only once the front is past.
+      const w = coldFrontState(hours, 2).wind.fromDeg
+      expect(w >= 300 || w <= 30).toBe(frontHasPassed)
+    }
   })
 })

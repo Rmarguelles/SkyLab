@@ -6,6 +6,7 @@
 import type { ReactNode } from 'react'
 import type { WindResult, WindScene as SceneKind } from '../learn/windLevels'
 import { compassPoint } from '../physics/units'
+import { frontPositionRelativeToObserver } from '../physics/wind'
 import { fmtAlt, fmtPressure, fmtTemp, fmtWind, fmtWindSpeed, type UnitSystem, type WindUnit } from '../ui/format'
 
 interface Props {
@@ -303,7 +304,9 @@ function FrontView({ result, units, windUnit }: Omit<Props, 'scene'>) {
   const t = s.frontHour
   const seaY = 300
   const boatX = 400
-  const xf = boatX - t * 46 // front approaches from the left (north-west)
+  // The front comes from the left (north-west). Before it arrives (t < 0) it is still to the left of the boat,
+  // so the boat sits in the warm air; afterwards it has moved on to the right and the boat is in the cold air.
+  const xf = boatX + frontPositionRelativeToObserver(t, 46)
   // Pressure trace across the whole passage.
   const traceX = (h: number): number => 60 + ((h + 12) / 24) * 420
   const traceY = (hPa: number): number => 432 - (hPa - 1000) * 3.1
@@ -334,8 +337,8 @@ function FrontView({ result, units, windUnit }: Omit<Props, 'scene'>) {
       {/* Fair-weather cumulus behind */}
       <Cumulus x={xf - 240} y={seaY - 150} w={34} h={16} />
       <Cumulus x={xf - 400} y={seaY - 150} w={28} h={13} />
-      <Label x={Math.max(70, Math.min(xf - 150, 730))} y={seaY - 22} anchor="middle" size={13} color="#dbeafe">cold, dry air</Label>
-      <Label x={Math.min(730, Math.max(xf + 210, 80))} y={seaY - 22} anchor="middle" size={13} color="#fff7ed">warm, humid air</Label>
+      <Label x={Math.max(70, Math.min(xf - 150, 730))} y={seaY - 62} anchor="middle" size={13} color="#dbeafe">cold, dry air</Label>
+      <Label x={Math.min(730, Math.max(xf + 210, 80))} y={seaY - 62} anchor="middle" size={13} color="#fff7ed">warm, humid air</Label>
       <Sea y={seaY} />
       <Boat x={boatX} y={seaY + 4} />
       <rect x={0} y={340} width={W} height={H - 340} fill="rgba(7,13,28,0.9)" />
