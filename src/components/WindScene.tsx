@@ -112,6 +112,9 @@ const Defs = () => (
     <linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#060b1f" /><stop offset="1" stopColor="#1c2f55" /></linearGradient>
     <linearGradient id="storm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#33598f" /><stop offset="1" stopColor="#9db8cf" /></linearGradient>
     <linearGradient id="land" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#6f9a52" /><stop offset="0.25" stopColor="#c9b27c" /><stop offset="1" stopColor="#8a744a" /></linearGradient>
+    <linearGradient id="downdraft" gradientUnits="userSpaceOnUse" x1="0" y1="264" x2="0" y2="345">
+      <stop offset="0" stopColor="#fb923c" /><stop offset="0.45" stopColor="#c4b5fd" /><stop offset="1" stopColor="#3b82f6" />
+    </linearGradient>
     <linearGradient id="cold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="rgba(96,165,250,0.25)" /><stop offset="1" stopColor="rgba(59,130,246,0.6)" /></linearGradient>
   </defs>
 )
@@ -380,11 +383,14 @@ function OutflowView({ scene, result, units, windUnit }: Props) {
   const s = result.state
   const o = result.outflow
   const groundY = 360
-  const stormX = 650
-  const pxPerKm = 26
+  const stormX = 560
+  const pxPerKm = 25
   const boatX = stormX - s.stormDistanceKm * pxPerKm
   const hasStorm = scene === 'outflow' || result.storm.exists
   const frontX = stormX - o.frontKm * pxPerKm
+  // The cold air spreads out on every side of the storm, so there is a second gust front heading the other way.
+  const frontXR = stormX + o.frontKm * pxPerKm
+  const baseY = groundY - 96
   const started = hasStorm && s.outflowMinutes > 0 && o.speedKt > 0
   const remaining = Math.max(0, o.arrivalMin - s.outflowMinutes)
   return (
@@ -402,7 +408,29 @@ function OutflowView({ scene, result, units, windUnit }: Props) {
           {Array.from({ length: 14 }, (_, i) => (
             <line key={i} x1={stormX - 62 + i * 10} y1={groundY - 96} x2={stormX - 74 + i * 10} y2={groundY - 2} stroke="rgba(226,232,240,0.85)" strokeWidth={1.5} className="anim-rain" />
           ))}
-          <Label x={stormX} y={groundY - 124} anchor="middle" size={12.5} weight={500}>rain and downdraft</Label>
+          {/* Downdraft: air dragged down by the rain, cooling as rain evaporates into it (orange = still warm, blue = chilled), then turning outward at the surface. */}
+          {[-1, 1].map((side) => {
+            const x = stormX + side * 30
+            const d = `M${x},${baseY + 4} L${x},${groundY - 52} Q${x},${groundY - 15} ${x + side * 44},${groundY - 15} L${x + side * 78},${groundY - 15}`
+            const tip = x + side * 92
+            return (
+              <g key={side}>
+                <path d={d} fill="none" stroke="rgba(6,12,30,0.75)" strokeWidth={10} strokeLinecap="round" strokeLinejoin="round" />
+                <path d={d} fill="none" stroke="url(#downdraft)" strokeWidth={6.5} strokeLinecap="round" strokeLinejoin="round" />
+                <path d={d} fill="none" className="anim-flow" stroke="rgba(255,255,255,0.9)" strokeWidth={2.5} strokeLinecap="round" />
+                <polygon points={`${tip},${groundY - 15} ${tip - side * 15},${groundY - 24} ${tip - side * 15},${groundY - 6}`} fill="#3b82f6" stroke="rgba(6,12,30,0.75)" strokeWidth={1} />
+              </g>
+            )
+          })}
+          <Arrow x1={stormX} y1={baseY + 6} x2={stormX} y2={groundY - 30} color="url(#downdraft)" width={5} head={0} flow />
+          <polygon points={`${stormX},${groundY - 8} ${stormX - 9},${groundY - 24} ${stormX + 9},${groundY - 24}`} fill="#3b82f6" stroke="rgba(6,12,30,0.75)" strokeWidth={1} />
+          <Label x={stormX} y={groundY - 124} anchor="middle" size={12.5} weight={500}>rain-cooled downdraft</Label>
+          <g transform="translate(20 78)">
+            <line x1={0} x2={26} y1={0} y2={0} stroke="#fb923c" strokeWidth={6} strokeLinecap="round" />
+            <Label x={34} y={4} size={12} weight={500} color="#fed7aa">downdraft still warm, at cloud level</Label>
+            <line x1={0} x2={26} y1={18} y2={18} stroke="#3b82f6" strokeWidth={6} strokeLinecap="round" />
+            <Label x={34} y={22} size={12} weight={500} color="#bfdbfe">chilled by evaporating rain, spreading out at the surface</Label>
+          </g>
         </g>
       ) : (
         <g>
@@ -412,13 +440,16 @@ function OutflowView({ scene, result, units, windUnit }: Props) {
       )}
       {started && (
         <g>
-          {/* Cold pool: shallow layer with a raised head at the gust front */}
+          {/* Cold pool: a shallow layer spreading both ways, with a raised head at each gust front */}
           <path
-            d={`M${stormX + 60},${groundY} L${stormX + 60},${groundY - 30} L${frontX + 46},${groundY - 30} Q${frontX + 30},${groundY - 58} ${frontX + 12},${groundY - 46} Q${frontX - 8},${groundY - 30} ${frontX},${groundY} Z`}
+            d={`M${frontX},${groundY} Q${frontX - 8},${groundY - 30} ${frontX + 12},${groundY - 46} Q${frontX + 30},${groundY - 58} ${frontX + 46},${groundY - 30} L${frontXR - 46},${groundY - 30} Q${frontXR - 30},${groundY - 58} ${frontXR - 12},${groundY - 46} Q${frontXR + 8},${groundY - 30} ${frontXR},${groundY} Z`}
             fill="url(#cold)" stroke="#bfdbfe" strokeWidth={2}
           />
-          <Arrow x1={frontX + 110} y1={groundY - 14} x2={frontX + 22} y2={groundY - 14} color="#fb923c" width={6} head={14} flow />
+          {/* Outflow along the surface, away from the storm on both sides */}
+          {frontX + 120 < stormX - 130 && <Arrow x1={frontX + 120} y1={groundY - 15} x2={frontX + 24} y2={groundY - 15} color="#60a5fa" width={6} head={14} flow />}
+          {frontXR - 120 > stormX + 130 && <Arrow x1={frontXR - 120} y1={groundY - 15} x2={frontXR - 24} y2={groundY - 15} color="#60a5fa" width={6} head={14} flow />}
           <Label x={frontX + 20} y={groundY - 68} anchor="middle" size={14}>gust front {fmtWindSpeed(o.speedKt, windUnit)}</Label>
+          {frontXR < W - 40 && <Label x={frontXR - 20} y={groundY - 68} anchor="middle" size={12.5} weight={500}>other gust front</Label>}
         </g>
       )}
       <Boat x={boatX} y={groundY + 4} />

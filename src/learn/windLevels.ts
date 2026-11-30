@@ -347,6 +347,7 @@ export const WIND_LEVELS: WindLevel[] = [
     intro: [
       'Rain falling from a thunderstorm drags air down with it and chills it by evaporation. That cold, heavy air plunges to the surface and spreads out in all directions, like water poured on a table.',
       'Its leading edge is the gust front. It can run many miles ahead of the storm, so the first thing a sailor feels is not rain but a sudden cold blast from the direction of the storm. The colder the outflow, the heavier it is and the faster it travels.',
+      'In the picture the downdraft arrows start orange at cloud level, where the air is still warm, and turn blue as evaporating rain chills it. At the surface they turn outward on both sides of the storm.',
     ],
     scene: 'outflow',
     start: make({ coldPoolC: 4, stormDistanceKm: 12, outflowMinutes: 0 }),
