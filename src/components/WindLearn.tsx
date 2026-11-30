@@ -10,7 +10,7 @@ import { LevelNav } from './LevelNav'
 import { LevelPanel } from './LevelPanel'
 import { Provenance } from './Provenance'
 import { SliderControl } from './SliderControl'
-import { WindScene } from './WindScene'
+import { FrontMap, WindScene } from './WindScene'
 
 interface Props {
   levels: WindLevel[]
@@ -159,7 +159,17 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
       <main className="grid flex-1 gap-3 p-3 lg:grid-cols-[19rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)_24rem]">
         <div className="order-2 min-w-0 space-y-3">
           <section aria-label="Wind visualization" className="rounded-lg border border-ink-700 bg-ink-900 p-2">
+            {scene === 'front' && <h3 className="px-1 pb-1.5 text-[12px] font-semibold uppercase tracking-wider text-slate-300">From the side · your boat passes through the front</h3>}
             <WindScene scene={scene} result={result} units={units} windUnit={windUnit} />
+            {scene === 'front' && (
+              <div className="mt-3">
+                <h3 className="px-1 pb-1.5 text-[12px] font-semibold uppercase tracking-wider text-slate-300">From above · the same moment on a map</h3>
+                <FrontMap result={result} windUnit={windUnit} />
+                <p className="px-1 pt-1.5 text-[12px] leading-snug text-slate-400">
+                  The map shows what really happens: your boat stays put and the front sweeps south-east across it. Blue arrows are the north-westerly behind the front, orange arrows the southerly ahead of it, and the orange arrow in the circle is the wind at your boat. The side view above shows the same crossing as seen from the front.
+                </p>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pt-2 text-[11px] text-slate-400">
               {scene === 'front' ? (
                 <span className="flex items-center gap-1.5"><Provenance kind="illustration" /> conceptual sequence; numbers are illustrative, not calculated. Shown relative to the front: really the front sweeps over a boat that barely moves.</span>

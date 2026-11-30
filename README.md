@@ -84,7 +84,7 @@ the amount on screen only ever grows.
 | 3 | The drag of the surface | Friction slows and backs the wind; gusts veer | Pressure map |
 | 4 | The sea breeze | Daytime heating of land drives an onshore circulation | Coast cross-section |
 | 5 | The land breeze | Night-time cooling reverses it, more weakly | Coast cross-section |
-| 6 | A cold front arrives | The order of pressure, wind, temperature and sky changes | Front cross-section and barometer trace |
+| 6 | A cold front arrives | The order of pressure, wind, temperature and sky changes | Front cross-section, barometer trace, and a top-down map of the same moment |
 | 7 | The storm's gust front | Cold outflow outruns the rain | Storm cross-section |
 
 ### Sky + Wind track

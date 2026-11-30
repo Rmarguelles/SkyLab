@@ -6,7 +6,7 @@
 import type { ReactNode } from 'react'
 import type { WindResult, WindScene as SceneKind } from '../learn/windLevels'
 import { compassPoint } from '../physics/units'
-import { frontPositionRelativeToObserver } from '../physics/wind'
+import { coldFrontState, frontPositionRelativeToObserver } from '../physics/wind'
 import { fmtAlt, fmtPressure, fmtTemp, fmtWind, fmtWindSpeed, type UnitSystem, type WindUnit } from '../ui/format'
 
 interface Props {
@@ -470,6 +470,122 @@ export function WindScene(props: Props) {
         {scene === 'breeze' && <BreezeView {...props} />}
         {scene === 'front' && <FrontView {...props} />}
         {(scene === 'outflow' || scene === 'storm') && <OutflowView {...props} />}
+      </g>
+    </svg>
+  )
+}
+
+// ---------------------------------------------------------------- Cold front, seen from above
+/**
+ * Top-down map of the same cold front (north up). Here the true motion is
+ * shown: the boat stays where it is and the front sweeps south-east over it.
+ * Each wind arrow is the conceptual wind for that spot's own time relative to
+ * the front, so the wind shift along the front is visible across the map.
+ */
+export function FrontMap({ result, windUnit }: { result: WindResult; windUnit: WindUnit }) {
+  const s = result.state
+  const f = result.front
+  const MW = 800
+  const MH = 400
+  const cx = 400
+  const cy = 215
+  const PX_PER_HOUR = 20
+  // Unit vector pointing the way the front travels (toward the south-east) and one along the front.
+  const nx = Math.SQRT1_2
+  const ny = Math.SQRT1_2
+  const ax = Math.SQRT1_2
+  const ay = -Math.SQRT1_2
+  const d = frontPositionRelativeToObserver(s.frontHour, PX_PER_HOUR)
+  const fx = cx + nx * d
+  const fy = cy + ny * d
+  const L = 900
+  const p1 = [fx - ax * L, fy - ay * L]
+  const p2 = [fx + ax * L, fy + ay * L]
+  // Hours relative to the front's passage at any point on the map.
+  const hoursAt = (x: number, y: number): number => -(((x - cx) * nx + (y - cy) * ny - d) / PX_PER_HOUR)
+  const arrows: Array<{ x: number; y: number; from: number; kt: number; cold: boolean }> = []
+  for (let gx = 70; gx < MW; gx += 110) {
+    for (let gy = 60; gy < MH; gy += 85) {
+      if (Math.hypot(gx - cx, gy - cy) < 55 || Math.hypot(gx - 748, gy - 52) < 60) continue
+      const h = hoursAt(gx, gy)
+      if (Math.abs(h) < 0.9) continue // inside the squall line
+      const w = coldFrontState(h, s.frontStrength).wind
+      arrows.push({ x: gx, y: gy, from: w.fromDeg, kt: w.speedKt, cold: h > 0 })
+    }
+  }
+  const arrow = (x: number, y: number, fromDeg: number, kt: number, color: string, width: number, key?: string) => {
+    const b = rad(fromDeg + 180)
+    const len = 12 + Math.min(26, kt * 0.9)
+    return (
+      <Arrow key={key} x1={x - Math.sin(b) * len} y1={y + Math.cos(b) * len} x2={x + Math.sin(b) * len} y2={y - Math.cos(b) * len} color={color} width={width} head={width + 6} />
+    )
+  }
+  const along = Array.from({ length: 23 }, (_, i) => (i - 11) * 78)
+  // Keep the air-mass captions clear of the boat and its label.
+  const clear = (x: number, y: number, dy: number): [number, number] => (Math.abs(x - cx) < 185 && Math.abs(y - cy) < 100 ? [x, cy + dy] : [x, y])
+  const [coldX, coldY] = clear(Math.max(120, Math.min(fx - nx * 150 - 40, 560)), Math.max(120, Math.min(fy - ny * 150, 330)), -78)
+  const [warmX, warmY] = clear(Math.max(240, Math.min(fx + nx * 190, 700)), Math.max(60, Math.min(fy + ny * 190, 340)), 112)
+  return (
+    <svg viewBox={`0 0 ${MW} ${MH}`} role="img" aria-label={`Map of the cold front, ${s.frontHour.toFixed(1)} hours relative to its passage over the boat.`} className="block h-auto w-full rounded-lg" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <clipPath id="mapframe"><rect width={MW} height={MH} rx={8} /></clipPath>
+        <pattern id="mapgrid" width="80" height="80" patternUnits="userSpaceOnUse">
+          <path d="M80,0 L0,0 L0,80" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+        </pattern>
+        <linearGradient id="land2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5d8a4a" /><stop offset="1" stopColor="#c9b27c" /></linearGradient>
+      </defs>
+      <g clipPath="url(#mapframe)">
+        <rect width={MW} height={MH} fill="#1583a8" />
+        {/* Warm air ahead of the front, cold air behind it */}
+        <polygon points={`${p1[0]},${p1[1]} ${p2[0]},${p2[1]} ${p2[0] + nx * 1400},${p2[1] + ny * 1400} ${p1[0] + nx * 1400},${p1[1] + ny * 1400}`} fill="rgba(253,186,116,0.16)" />
+        <polygon points={`${p1[0]},${p1[1]} ${p2[0]},${p2[1]} ${p2[0] - nx * 1400},${p2[1] - ny * 1400} ${p1[0] - nx * 1400},${p1[1] - ny * 1400}`} fill="rgba(59,130,246,0.34)" />
+        <rect width={MW} height={MH} fill="url(#mapgrid)" />
+        {/* The Texas coast across the north-west corner */}
+        <path d="M-10,250 C90,215 130,150 215,118 C290,90 330,40 400,-10 L-10,-10 Z" fill="url(#land2)" stroke="#27456f" strokeWidth={2} />
+        <Label x={70} y={70} size={13} color="#fffbeb">Texas coast</Label>
+        <Label x={650} y={372} size={13} color="#e0f2fe" anchor="middle">Gulf of Mexico</Label>
+        {/* High cloud well ahead of the front */}
+        {[150, 215].map((off, i) => (
+          <line key={off} x1={fx + nx * off - ax * 620} y1={fy + ny * off - ay * 620} x2={fx + nx * off + ax * 620} y2={fy + ny * off + ay * 620} stroke={`rgba(255,255,255,${0.2 - i * 0.07})`} strokeWidth={34} strokeLinecap="round" />
+        ))}
+        {/* Wind field */}
+        {arrows.map((a) => arrow(a.x, a.y, a.from, a.kt, a.cold ? '#bfdbfe' : '#fed7aa', 3, `${a.x}-${a.y}`))}
+        {/* Line of storms along the front, with rain */}
+        {along.map((u, i) => {
+          const bx = fx + ax * u + nx * 6
+          const by = fy + ay * u + ny * 6
+          return (
+            <g key={u} className="anim-float" style={{ animationDelay: `${-(i % 5)}s` }}>
+              <circle cx={bx} cy={by} r={24} fill="#27456f" />
+              <circle cx={bx + 14} cy={by - 12} r={17} fill="#27456f" />
+              <circle cx={bx} cy={by} r={21.5} fill="#f1f5f9" />
+              <circle cx={bx + 14} cy={by - 12} r={14.5} fill="#ffffff" />
+              <circle cx={bx - 7} cy={by + 6} r={11} fill="#cbd5e1" />
+            </g>
+          )
+        })}
+        {/* Cold-front symbol: a blue line with teeth pointing the way it moves */}
+        <line x1={p1[0]} y1={p1[1]} x2={p2[0]} y2={p2[1]} stroke="#1d4ed8" strokeWidth={5} />
+        {along.map((u) => {
+          const tx = fx + ax * (u + 39)
+          const ty = fy + ay * (u + 39)
+          return <polygon key={u} points={`${tx - ax * 13},${ty - ay * 13} ${tx + ax * 13},${ty + ay * 13} ${tx + nx * 17},${ty + ny * 17}`} fill="#1d4ed8" stroke="#dbeafe" strokeWidth={1} />
+        })}
+        {/* Your boat, with the wind it feels */}
+        <circle cx={cx} cy={cy} r={44} fill="rgba(7,13,28,0.45)" stroke="rgba(255,255,255,0.6)" strokeDasharray="4 5" />
+        {arrow(cx, cy - 4, f.wind.fromDeg, f.wind.speedKt, '#fb923c', 6)}
+        <Boat x={cx} y={cy + 18} scale={0.75} />
+        <Label x={cx} y={cy + 66} anchor="middle" size={13}>you: {compassPoint(f.wind.fromDeg)} {fmtWindSpeed(f.wind.speedKt, windUnit)}</Label>
+        {/* Captions */}
+        <Label x={coldX} y={coldY} anchor="middle" size={14} color="#dbeafe">cold, dry air</Label>
+        <Label x={warmX} y={warmY} anchor="middle" size={14} color="#fff7ed">warm, humid air</Label>
+        <Label x={14} y={MH - 14} size={12.5} weight={500} color="#e2e8f0">Top-down map, north up · the front travels south-east →</Label>
+        <g transform="translate(748 52)">
+          <circle r={28} fill="rgba(7,13,28,0.7)" stroke="rgba(255,255,255,0.5)" />
+          <path d="M0,-22 L6,0 L0,-5 L-6,0 Z" fill="#f87171" />
+          <path d="M0,22 L6,0 L0,5 L-6,0 Z" fill="#e2e8f0" />
+          <text y={-32} textAnchor="middle" fontSize={13} fontWeight={700} fill="#fff">N</text>
+        </g>
       </g>
     </svg>
   )
