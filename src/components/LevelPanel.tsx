@@ -14,6 +14,8 @@ export interface LevelCard {
     text: (u: UnitSystem, w: WindUnit) => string
     ask?: { options: string[]; correct: number; because: string }
     hints?: string[]
+    /** A fresh situation the learner starts with a button. */
+    setup?: object
   }>
   debrief: string
   skyTip: string
@@ -32,6 +34,10 @@ interface Props {
   recipe?: Array<{ label: string; ok: boolean; tip: string }>
   /** Called when a question goal is answered correctly. */
   onAnswer?: (goalIndex: number) => void
+  /** Index of the challenge whose fresh situation has been started. */
+  started?: number
+  /** Set up (or reset) the fresh situation of a challenge. */
+  onStartChallenge?: (goalIndex: number) => void
   /** Label for the button shown after the final level of a track. */
   finishLabel?: string
   hasNext: boolean
@@ -41,7 +47,7 @@ interface Props {
 }
 
 /** The mission card for one level: the idea, the goals, and the debrief. */
-export function LevelPanel({ level, index, total, goalsDone, units, windUnit = 'kt', recipe, onAnswer, finishLabel, hasNext, onNext, onRestart, onOpenLab }: Props) {
+export function LevelPanel({ level, index, total, goalsDone, units, windUnit = 'kt', recipe, onAnswer, started = 0, onStartChallenge, finishLabel, hasNext, onNext, onRestart, onOpenLab }: Props) {
   const [answer, setAnswer] = useState<number | null>(null)
   const [wrong, setWrong] = useState<Record<string, number>>({})
   const [hintsShown, setHintsShown] = useState<Record<string, number>>({})
@@ -53,6 +59,7 @@ export function LevelPanel({ level, index, total, goalsDone, units, windUnit = '
   const reward = useRef<HTMLElement>(null)
   const complete = level.goals.every((_, i) => goalsDone[i])
   const nextGoal = level.goals.findIndex((_, i) => !goalsDone[i])
+  const doneCount = level.goals.filter((_, i) => goalsDone[i]).length
   const quiz = level.quiz
   // Bring the reward into view the moment the level is completed.
   useEffect(() => {
@@ -82,24 +89,57 @@ export function LevelPanel({ level, index, total, goalsDone, units, windUnit = '
       </div>
 
       <section aria-live="polite" className="rounded-lg border border-ink-600 bg-ink-900 p-3">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Your mission</h3>
-        <ol className="mt-1.5 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Challenges</h3>
+          <span className="text-[12px] tabular-nums text-slate-300">{doneCount} of {level.goals.length} done</span>
+        </div>
+        <div className="mt-1.5 flex gap-1" aria-hidden="true">
+          {level.goals.map((g, i) => (
+            <span key={g.id} className={`h-1.5 flex-1 rounded-full ${goalsDone[i] ? 'bg-emerald-400' : i === nextGoal ? 'bg-sky-400' : 'bg-ink-600'}`} />
+          ))}
+        </div>
+        <ol className="mt-2.5 space-y-2">
           {level.goals.map((g, i) => {
             const done = goalsDone[i] === true
             const current = i === nextGoal
+            const waiting = current && g.setup !== undefined && started !== i
+            if (!done && !current) {
+              return (
+                <li key={g.id} className="flex items-center gap-2.5 text-[13px] text-slate-500">
+                  <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-ink-600 text-[11px]">🔒</span>
+                  Challenge {i + 1}<span className="sr-only"> (locked until challenge {i} is done)</span>
+                </li>
+              )
+            }
             return (
-              <li key={g.id} className="flex gap-2.5 text-[13.5px] leading-snug">
+              <li key={g.id} className={`flex gap-2.5 leading-snug ${done ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
                 <span
                   aria-hidden="true"
                   key={done ? 'done' : 'todo'}
-                  className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[12px] font-bold ${done ? 'anim-pop ' : ''}${done ? 'border-emerald-400 bg-emerald-500 text-ink-950' : current ? 'border-sky-300 text-sky-200' : 'border-slate-500 text-slate-400'}`}
+                  className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[12px] font-bold ${done ? 'anim-pop border-emerald-400 bg-emerald-500 text-ink-950' : 'border-sky-300 text-sky-200'}`}
                 >
                   {done ? '✓' : i + 1}
                 </span>
-                <span className={`min-w-0 flex-1 ${done ? 'text-slate-400' : current ? 'font-medium text-white' : 'text-slate-300'}`}>
+                <span className={`min-w-0 flex-1 ${done ? 'text-slate-400' : 'font-medium text-white'}`}>
                   {g.text(units, windUnit)}
                   <span className="sr-only">{done ? ' (done)' : ''}</span>
-                  {current && !done && !g.ask && g.hints && g.hints.length > 0 && (
+                  {waiting && (
+                    <span className="mt-2 block font-normal">
+                      <span className="block text-[12.5px] text-slate-300">This challenge starts from a new situation. Your controls will be reset to it.</span>
+                      <button
+                        type="button" onClick={() => onStartChallenge?.(i)}
+                        className="anim-pop mt-1.5 rounded-md bg-sky-600 px-3 py-1.5 text-[13px] font-bold text-white hover:bg-sky-500"
+                      >
+                        ▶ Start challenge {i + 1}
+                      </button>
+                    </span>
+                  )}
+                  {current && !waiting && g.setup !== undefined && (
+                    <button type="button" onClick={() => onStartChallenge?.(i)} className="mt-1 block text-[12px] font-normal text-sky-300 underline hover:text-sky-200">
+                      ↺ Reset this challenge
+                    </button>
+                  )}
+                  {current && !waiting && !g.ask && g.hints && g.hints.length > 0 && (
                     <span className="mt-1.5 block font-normal">
                       {g.hints.slice(0, hintsShown[g.id] ?? 0).map((h, k) => (
                         <span key={k} className="anim-rise mb-1.5 block rounded-md border border-amber-400/40 bg-amber-500/10 px-2.5 py-1.5 text-[13px] leading-snug text-amber-50">
@@ -117,9 +157,9 @@ export function LevelPanel({ level, index, total, goalsDone, units, windUnit = '
                       )}
                     </span>
                   )}
-                  {g.ask && (current || done) && (
+                  {g.ask && ((current && !waiting) || done) && (
                     <span className="mt-2 block space-y-1.5 font-normal">
-                      {!done && <span className="block text-[12px] font-semibold uppercase tracking-wide text-sky-300">What happens next?</span>}
+                      {!done && <span className="block text-[12px] font-semibold uppercase tracking-wide text-sky-300">Choose your answer</span>}
                       {g.ask.options.map((opt, k) => {
                         const isWrong = wrong[g.id] === k && !done
                         const isRight = done && k === g.ask!.correct
@@ -133,10 +173,11 @@ export function LevelPanel({ level, index, total, goalsDone, units, windUnit = '
                           </button>
                         )
                       })}
-                      {!done && wrong[g.id] !== undefined && <span className="block text-[13px] text-rose-200">Not that one — look at the barometer, the wind and the sky again.</span>}
+                      {!done && wrong[g.id] !== undefined && <span className="block text-[13px] text-rose-200">Not that one. Look at the picture and the numbers again (or try it with the controls), then choose.</span>}
                       {done && <span className="block text-[13px] leading-snug text-slate-200">{g.ask.because}</span>}
                     </span>
                   )}
+                  {done && i === doneCount - 1 && !complete && <span className="anim-rise mt-1 block text-[12px] font-semibold text-emerald-300">Challenge {i + 1} complete!</span>}
                 </span>
               </li>
             )

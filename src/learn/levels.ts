@@ -38,6 +38,16 @@ export interface Goal {
   hints?: string[]
   /** A question goal: completed by choosing the right answer instead of by the model. */
   ask?: { options: string[]; correct: number; because: string }
+  /**
+   * A fresh situation for this challenge, laid over the level's start when the
+   * learner presses Start. Without one, the challenge carries on from the
+   * learner's current settings.
+   */
+  setup?: Partial<Scenario>
+  /** Extra controls the learner may use during this challenge only (locked ones are freed). */
+  controls?: ControlKey[]
+  /** Hide the recipe checklist during this challenge (for example, when the task is to clear the cloud). */
+  hideRecipe?: boolean
 }
 
 /** One requirement of a cloud "recipe", checked live against the model. */
@@ -135,9 +145,41 @@ export const LEVELS: Level[] = [
         check: (c) => c.cloud.type !== 'none',
         demo: { heatingExcessC: 1.5 },
       },
+      {
+        id: 'blue-thermal',
+        setup: { dewPointC: 16, heatingExcessC: 0 },
+        text: (u) => `A drier day, so the cloud base is higher. Launch a thermal that climbs at least ${fmtAlt(300, u)} but never makes a cloud. Glider pilots call it a blue thermal.`,
+        check: (c) => atTop(c) && c.zM >= 300 && c.cloud.type === 'none',
+        demo: { heatingExcessC: 0.7 },
+        hints: [
+          'Add only a little heating, then press Play. Too much and a cloud forms; too little and the parcel barely leaves the ground.',
+          'Try about 1–1.5 °F (0.5–0.8 °C).',
+        ],
+      },
+      {
+        id: 'dry-cloud',
+        text: () => 'Same dry day. Now add just enough heat for the thermal to reach its cloud base and make a cloud.',
+        check: (c) => c.cloud.type !== 'none',
+        demo: { heatingExcessC: 1.2 },
+        hints: [
+          'Raise the heating a little at a time and press Play after each change.',
+          'About 2 °F (1 °C) is enough here: roughly four times what the humid day needed.',
+        ],
+      },
+      {
+        id: 'hazy',
+        setup: { lowLevelLapse: 8, heatingExcessC: 0 },
+        text: () => 'A hazy, muggy afternoon. The air higher up is warmer than usual, so a rising parcel stays lighter than its surroundings for less of its climb. Make a cloud anyway.',
+        check: (c) => c.cloud.type !== 'none',
+        demo: { heatingExcessC: 1.6 },
+        hints: [
+          'The parcel only keeps rising while it is lighter than the air around it. Here that air is warmer aloft, so the parcel needs a bigger head start.',
+          'Try about 3 °F (1.6 °C) of heating, then press Play.',
+        ],
+      },
     ],
     debrief:
-      'You added heat, nothing else. The warmed parcel became less dense than its surroundings, so it rose by itself. As it climbed it cooled, and partway up the invisible water vapor inside it turned into droplets — a cloud. The next levels take that journey apart one step at a time.',
+      'You added heat, nothing else. The warmed parcel became less dense than its surroundings, so it rose by itself. As it climbed it cooled, and partway up the invisible water vapor inside it turned into droplets — a cloud. On a drier day the same thermal can rise without ever making a cloud, and when the air around it is warmer aloft it needs a bigger head start. The next levels take that journey apart one step at a time.',
     skyTip: 'Puffy clouds popping up over land on a sunny day mark the tops of thermals. Over cooler water there are often none.',
     quiz: {
       question: 'Why did the heated parcel rise?',
@@ -169,9 +211,40 @@ export const LEVELS: Level[] = [
         check: (c) => c.parcel.tempC <= 0,
         demo: { liftHeightKm: 2.7 },
       },
+      {
+        id: 'sink',
+        text: (u) => `Now let it sink. Lower the parcel until it has warmed back up to ${fmtTemp(15, u, 0)} or more.`,
+        check: (c) => c.parcel.tempC >= 15,
+        demo: { liftHeightKm: 1 },
+        hints: [
+          'Move “Parcel lifting height” back to the left. Sinking air is squeezed by the rising pressure, and squeezing warms it at the same rate it cooled.',
+          'About 1 km (3,000–3,300 ft) up, it is back to 15 °C (59 °F).',
+        ],
+      },
+      {
+        id: 'hot-freeze',
+        setup: { tempC: 35, liftHeightKm: 0 },
+        text: (u) => `A scorching day: the parcel sets off at ${fmtTemp(35, u, 0)}. Lift it until it reaches freezing again. Does it need to go higher or lower than before?`,
+        check: (c) => c.parcel.tempC <= 0,
+        demo: { liftHeightKm: 3.7 },
+        hints: [
+          'It cools at the same rate as before, but it starts 10 °C (18 °F) warmer, so it has further to go.',
+          'Freezing comes at about 3.6 km (12,000 ft).',
+        ],
+      },
+      {
+        id: 'rule',
+        text: (u) => `Put the rule to work: rising air cools about ${u === 'us' ? '5.4 °F per 1,000 ft' : '9.8 °C per km'}. Set the parcel where it is ${fmtTempDelta(20, u, 0)} colder than when it set off (give or take ${fmtTempDelta(1, u, 0)}).`,
+        check: (c) => c.zM > 0 && Math.abs(c.model.parcelStartTempC - c.parcel.tempC - 20) <= 1,
+        demo: { liftHeightKm: 2.05 },
+        hints: [
+          'Work out the height first, then check the parcel temperature in the live calculations: 20 °C of cooling is about 2 km (36 °F is about 6,600 ft).',
+          'Between 2.0 and 2.1 km (6,500–7,000 ft).',
+        ],
+      },
     ],
     debrief:
-      'The parcel left the ground at a warm 25 °C and reached freezing about 2.5 km up, purely by expanding. Bring it back down and it warms again as the higher pressure squeezes it. This dependable cooling is the engine behind every cloud: lift air far enough and it gets cold enough to make one.',
+      'The parcel left the ground at a warm 25 °C and reached freezing about 2.5 km up, purely by expanding. Brought back down, it warmed again as the higher pressure squeezed it. Starting at 35 °C it had to climb about 3.6 km to freeze: the same rate of cooling, just further to go. This dependable cooling, about 10 °C per kilometre, is the engine behind every cloud: lift air far enough and it gets cold enough to make one.',
     skyTip: 'This is why mountain tops are cold and why clouds form where air is forced upward — over hills, along fronts, and above sun-heated land.',
     quiz: {
       question: 'A rising parcel cools mainly because…',
@@ -204,9 +277,40 @@ export const LEVELS: Level[] = [
         check: (c) => c.model.surfaceRh >= 99.5,
         demo: { tempC: 18, dewPointC: 18 },
       },
+      {
+        id: 'warm-again',
+        text: () => 'Now warm the air back up until relative humidity is below 50%, still without adding or removing any water.',
+        check: (c) => c.model.surfaceRh < 50,
+        demo: { tempC: 30 },
+        hints: [
+          'Move the Temperature slider back to the right. Warmer air has more room, so the same water fills a smaller fraction of it.',
+          'Around 86 °F (30 °C) does it.',
+        ],
+      },
+      {
+        id: 'three-quarters',
+        text: () => 'Now make the air about three-quarters full: relative humidity between 72% and 78%.',
+        check: (c) => c.model.surfaceRh >= 72 && c.model.surfaceRh <= 78,
+        demo: { tempC: 22.7 },
+        hints: [
+          'Cool it slowly from where it is and watch the relative humidity box.',
+          'About 4–5 °C (8–9 °F) above the dew point.',
+        ],
+      },
+      {
+        id: 'desert',
+        setup: { tempC: 35, dewPointC: 5 },
+        text: (u) => `Desert-dry air: ${fmtTemp(35, u, 0)} with a dew point of only ${fmtTemp(5, u, 0)}. Can even this air make fog? Cool it until it saturates.`,
+        check: (c) => c.model.surfaceRh >= 99.5,
+        demo: { tempC: 5 },
+        hints: [
+          'Keep moving the Temperature slider left. It is a long way, but the dew point tells you exactly where it ends.',
+          'The air saturates when the temperature reaches the dew point: 41 °F (5 °C).',
+        ],
+      },
     ],
     debrief:
-      'The amount of water never changed, yet humidity climbed from about 49% to 100% just because the air cooled. At the dew point the air was full, the surplus vapor condensed into droplets, and fog formed. Fog is simply a cloud whose base is on the ground.',
+      'The amount of water never changed, yet humidity climbed from about 49% to 100% just because the air cooled, and fell again when it warmed. At the dew point the air was full, the surplus vapor condensed into droplets, and fog formed. Even desert air saturates if it is cooled to its dew point; it just has a long way to go. Fog is simply a cloud whose base is on the ground.',
     skyTip: 'When the air temperature and dew point in a forecast are within a degree or two, expect fog, mist or very low cloud — common over the Gulf when warm moist air crosses cooler water.',
     quiz: {
       question: 'The temperature is 20 °C and the dew point is 19 °C. The air is…',
@@ -239,9 +343,41 @@ export const LEVELS: Level[] = [
         check: (c) => c.cloud.type !== 'none' && c.model.lclM !== null && c.model.lclM > 2000,
         demo: { dewPointC: 10 },
       },
+      {
+        id: 'aim',
+        text: (u) => `Use the rule of thumb to aim: put the cloud base at ${fmtAlt(1500, u)}, give or take ${fmtAlt(120, u)}.`,
+        check: (c) => c.cloud.type !== 'none' && c.model.lclM !== null && Math.abs(c.model.lclM - 1500) <= 120,
+        demo: { dewPointC: 16 },
+        hints: [
+          'About 125 m of height per °C of gap (230 ft per °F). 1,500 m (4,900 ft) needs a gap of about 12 °C (22 °F).',
+          'With the air at 82 °F (28 °C), set the dew point near 61 °F (16 °C).',
+        ],
+      },
+      {
+        id: 'gap',
+        setup: { tempC: 18, dewPointC: 14 },
+        text: (u) => `A cooler, damp morning: ${fmtTemp(18, u, 0)}, dew point ${fmtTemp(14, u, 0)}. Put the cloud base at ${fmtAlt(1500, u)} again (give or take ${fmtAlt(120, u)}). Is it the dew point that matters, or the gap?`,
+        check: (c) => c.cloud.type !== 'none' && c.model.lclM !== null && Math.abs(c.model.lclM - 1500) <= 120,
+        demo: { dewPointC: 6 },
+        hints: [
+          'The same height needs the same gap between temperature and dew point, about 12 °C (22 °F), whatever the temperature.',
+          'With the air at 64 °F (18 °C), set the dew point near 43 °F (6 °C).',
+        ],
+      },
+      {
+        id: 'lift-it',
+        setup: { dewPointC: 13, liftHeightKm: 1 },
+        text: (u) => `This air is pushed up only ${fmtAlt(1000, u)}, and no cloud has formed. Without adding any water vapor, make a cloud appear.`,
+        check: (c) => c.cloud.type !== 'none' && c.model.lclM !== null && c.model.lclM > 1700,
+        demo: { liftHeightKm: 2.2 },
+        hints: [
+          'The cloud base is the height where lifted air reaches its dew point. If the air never gets that high, there is no cloud.',
+          'Raise “Parcel lifting height” above the dashed cloud-base line, at about 1.9 km (6,100 ft).',
+        ],
+      },
     ],
     debrief:
-      'Cloud base depends on the gap between temperature and dew point. A handy rule: about 125 m of height for every °C of gap (roughly 230 ft per °F). A small gap gives low, heavy-looking cloud; a big gap gives high bases and good visibility underneath.',
+      'Cloud base depends on the gap between temperature and dew point, not on either number alone: a 12 °C gap put the base near 1,500 m on a hot day and a cool one alike. A handy rule: about 125 m of height for every °C of gap (roughly 230 ft per °F). And however low the base, no cloud forms until something lifts the air that far.',
     skyTip: 'Low, ragged cloud bases tell you the air near the surface is very humid. High, crisp bases tell you it is dry.',
     quiz: {
       question: 'The air warms during the afternoon while the dew point stays the same. Cloud bases will…',
@@ -274,9 +410,46 @@ export const LEVELS: Level[] = [
         check: (c) => c.parcel.tempC - c.parcel.dryParcelTempC >= 10,
         demo: { liftHeightKm: 3.5 },
       },
+      {
+        id: 'q-rate',
+        text: () => 'Hold the parcel a few kilometres up, inside the cloud, and look at “Parcel cooling rate here” in the live calculations. About how fast is it cooling?',
+        check: () => false,
+        demo: {},
+        ask: {
+          options: [
+            'About 10 °C per km (5.4 °F per 1,000 ft), the same as clear air',
+            'About 4–5 °C per km (2.2–2.7 °F per 1,000 ft), less than half as fast',
+            'It is not cooling at all',
+          ],
+          correct: 1,
+          because: 'Below the cloud base it cooled at the dry rate, 9.8 °C per km. Inside the cloud, latent heat from condensation makes up for more than half of that.',
+        },
+      },
+      {
+        id: 'drier',
+        setup: { dewPointC: 14, liftHeightKm: 0 },
+        text: (u) => `Drier air: dew point ${fmtTemp(14, u, 0)}. Lift it until the cloudy parcel is again ${fmtTempDelta(10, u, 0)} warmer than its dry twin. Does it take more lifting, or less?`,
+        check: (c) => c.parcel.tempC - c.parcel.dryParcelTempC >= 10,
+        demo: { liftHeightKm: 4.5 },
+        hints: [
+          'Drier air has to rise further before it condenses, and it has less vapor to give up, so the latent heat builds more slowly.',
+          'Lift to about 4.5 km (15,000 ft).',
+        ],
+      },
+      {
+        id: 'cold',
+        setup: { tempC: 5, dewPointC: 3, liftHeightKm: 0 },
+        text: (u) => `Cold winter air: ${fmtTemp(5, u, 0)} and nearly saturated, but cold air holds very little water. Lift it until it is ${fmtTempDelta(10, u, 0)} warmer than its dry twin, and watch its cooling rate on the way.`,
+        check: (c) => c.parcel.tempC - c.parcel.dryParcelTempC >= 10,
+        demo: { liftHeightKm: 5.2 },
+        hints: [
+          'Inside this cloud the cooling rate is about 6–7 °C per km (3.5 °F per 1,000 ft), much closer to the dry rate: there is little vapor to release heat.',
+          'Lift to about 5 km (16,500 ft).',
+        ],
+      },
     ],
     debrief:
-      'Below cloud base the parcel cooled at the dry rate, about 9.8 °C per km. Inside the cloud that roughly halved, because condensation kept releasing heat. That extra warmth is what makes cloudy air buoyant — it is the fuel of every thunderstorm, and of hurricanes too.',
+      'Below cloud base the parcel cooled at the dry rate, about 9.8 °C per km. Inside the cloud that roughly halved, because condensation kept releasing heat. Drier air and colder air have less vapor to give up, so their cloudy parcels gained less and had to climb much further. That extra warmth is what makes cloudy air buoyant: it is the fuel of every thunderstorm, and of hurricanes too, which is why both grow in warm, humid air.',
     skyTip: 'A cloud that keeps boiling upward with hard, cauliflower edges is feeding on latent heat. Soft, fraying edges mean the supply is running out.',
     quiz: {
       question: 'Why does air inside a cloud cool more slowly as it rises than clear air does?',
@@ -308,9 +481,41 @@ export const LEVELS: Level[] = [
         check: (c) => atTop(c) && c.zM > 2500 && c.parcel.virtualExcessC >= 2,
         demo: { lapseRate: 8 },
       },
+      {
+        id: 'neutral',
+        text: (u) => `Find the balance point: a lapse rate where the parcel is the same temperature as the air around it (within ${fmtTempDelta(0.8, u, 1)}).`,
+        check: (c) => atTop(c) && c.zM > 2500 && Math.abs(c.parcel.virtualExcessC) <= 0.8,
+        demo: { lapseRate: 6.4 },
+        hints: [
+          'It lies between the stable and unstable settings you just found. Move the slider in small steps and watch the parcel’s colour and the Buoyancy read-out.',
+          'Around 6.4 °C/km (3.5 °F per 1,000 ft).',
+        ],
+      },
+      {
+        id: 'dry',
+        setup: { dewPointC: 0, liftHeightKm: 3.5, lapseRate: 6.5 },
+        text: () => 'This parcel is dry: no cloud, so no latent heat. Make it lighter than the air around it (orange). How steep does the lapse rate have to be?',
+        check: (c) => atTop(c) && c.zM > 3000 && !c.parcel.saturated && c.parcel.virtualExcessC > NEUTRAL_BAND_C,
+        demo: { lapseRate: 10 },
+        hints: [
+          'A dry parcel cools 9.8 °C every km (5.4 °F per 1,000 ft). To end up warmer than its surroundings, the surroundings must cool even faster.',
+          'Push the slider all the way to the right.',
+        ],
+      },
+      {
+        id: 'high-stable',
+        setup: { liftHeightKm: 6, lapseRate: 7.5 },
+        text: (u) => `Higher up: the parcel is now ${fmtAlt(6000, u)} up, deep inside a tall, buoyant cloud. Make the air around it stable at this height, with the parcel at least ${fmtTempDelta(2, u, 0)} colder than its surroundings.`,
+        check: (c) => atTop(c) && c.zM > 5500 && c.parcel.virtualExcessC <= -2,
+        demo: { lapseRate: 5.2 },
+        hints: [
+          'The rule is the same at every height: surroundings that cool slowly with height leave the parcel colder than them.',
+          'Try about 5.2 °C/km (2.9 °F per 1,000 ft) or less.',
+        ],
+      },
     ],
     debrief:
-      'The parcel did exactly the same thing both times. Only the surrounding air changed. On the graph, wherever the orange parcel line is to the right of the blue environment line the parcel is warmer and buoyant. Stable air gives flat, layered cloud; unstable air gives towers.',
+      'The parcel did exactly the same thing every time. Only the surrounding air changed. On the graph, wherever the orange parcel line is to the right of the blue environment line the parcel is warmer and buoyant. A cloudy parcel, warmed by latent heat, tipped over at about 6.4 °C per km; a dry one needed the surroundings to cool faster than 9.8 °C per km. That is why moist air is so much easier to upset. Stable air gives flat, layered cloud; unstable air gives towers.',
     skyTip: 'Flat sheets of cloud and hazy air mean a stable atmosphere. Tall, sharply outlined heaps mean an unstable one, and a day to keep watching the sky.',
     quiz: {
       question: 'On a day when the air aloft is unusually cold compared with the surface, clouds are likely to be…',
@@ -342,9 +547,47 @@ export const LEVELS: Level[] = [
         check: (c) => c.scenario.liftMode === 'forced' && c.parcel.saturated && c.parcel.virtualExcessC > NEUTRAL_BAND_C,
         demo: { liftMode: 'forced', liftHeightKm: 2.6 },
       },
+      {
+        id: 'moist',
+        setup: { dewPointC: 25, liftMode: 'buoyant', liftHeightKm: 0 },
+        text: (u) => `Muggier air: dew point ${fmtTemp(25, u, 0)}. Switch to Forced and push it up until it can carry on by itself. Do you have to push it as far as before?`,
+        check: (c) => c.scenario.liftMode === 'forced' && c.parcel.saturated && c.parcel.virtualExcessC > NEUTRAL_BAND_C,
+        demo: { liftMode: 'forced', liftHeightKm: 1.4 },
+        hints: [
+          'A lower cloud base means latent heat starts sooner, so the parcel turns buoyant lower down.',
+          'It turns orange at about 1.1–1.2 km (3,600–4,000 ft).',
+        ],
+      },
+      {
+        id: 'dry',
+        setup: { dewPointC: 18, liftMode: 'buoyant', liftHeightKm: 0 },
+        text: (u) => `Drier air: dew point ${fmtTemp(18, u, 0)}. Find where this parcel takes off.`,
+        check: (c) => c.scenario.liftMode === 'forced' && c.parcel.saturated && c.parcel.virtualExcessC > NEUTRAL_BAND_C,
+        demo: { liftMode: 'forced', liftHeightKm: 4.3 },
+        hints: [
+          'The cloud base is higher and the latent heat arrives later, so it needs a much bigger push.',
+          'It turns orange at about 4 km (13,000 ft).',
+        ],
+      },
+      {
+        id: 'q-stable',
+        setup: { lapseRate: 5, liftMode: 'forced', liftHeightKm: 2 },
+        text: () => 'A stable day: the surrounding air cools slowly with height. Push this parcel as high as you like. Does it ever carry on by itself?',
+        check: () => false,
+        demo: {},
+        ask: {
+          options: [
+            'Yes, as soon as it is inside the cloud',
+            'Yes, once it is above about 6 km',
+            'No: it stays heavier than its surroundings all the way up, so the cloud lasts only while something pushes',
+          ],
+          correct: 2,
+          because: 'In stable air even latent heat cannot make the parcel warmer than its surroundings. Forced lifting still makes cloud — flat layers such as stratus — but stop the push and the cloud dies.',
+        },
+      },
     ],
     debrief:
-      'Low down, the parcel was a reluctant passenger. Once inside the cloud, latent heat slowed its cooling until it became warmer than the air around it. That height is the level of free convection. Below it air must be pushed; above it, it runs away upward by itself. A lot of weather forecasting is working out whether anything will give that push.',
+      'Low down, the parcel was a reluctant passenger. Once inside the cloud, latent heat slowed its cooling until it became warmer than the air around it. That height is the level of free convection. Below it air must be pushed; above it, it runs away upward by itself. Moist air reached it after a short push, drier air only after a long one, and in stable air no push was ever enough. A lot of weather forecasting is working out whether anything will give that push.',
     skyTip: 'Storms often erupt along a boundary — a front, a sea-breeze line, the edge of another storm’s outflow. The boundary supplies the push; the unstable air above supplies the rest.',
     quiz: {
       question: 'Humid, unstable air sits under a layer it cannot rise through by itself. What could set off a storm?',
@@ -376,9 +619,40 @@ export const LEVELS: Level[] = [
         check: (c) => c.cloud.type !== 'none' && c.zM > 9000,
         demo: { inversionStrengthC: 0.5 },
       },
+      {
+        id: 'shallow',
+        text: (u) => `Put a lid back on, low down: cap the cloud so it is less than ${fmtAlt(500, u)} deep.`,
+        check: (c) => atTop(c) && c.cloud.type !== 'none' && c.cloud.cappedByInversion && c.cloud.depthM < 500,
+        demo: { inversionBaseKm: 1.5, inversionStrengthC: 12 },
+        hints: [
+          'Lower “Inversion base altitude” to just above the dashed cloud-base line, and make the inversion strong again. Then press Replay.',
+          'Base about 4,900 ft (1.5 km), strength 22 °F (12 °C).',
+        ],
+      },
+      {
+        id: 'haze',
+        text: () => 'Now lower the lid below the cloud base. The thermals still rise, but they stop before they can make cloud: only haze is left.',
+        check: (c) => atTop(c) && c.zM > 300 && c.cloud.type === 'none' && c.model.env.inversion !== null && c.model.env.inversion.baseM < (c.model.lclM ?? Infinity),
+        demo: { inversionBaseKm: 1, inversionStrengthC: 12 },
+        hints: [
+          'Move “Inversion base altitude” below the dashed cloud-base line, then press Replay.',
+          'About 3,300 ft (1 km) works.',
+        ],
+      },
+      {
+        id: 'scorcher',
+        setup: { heatingExcessC: 5 },
+        text: () => 'A scorching afternoon: the thermals are much stronger, and even the strongest lid at this height no longer holds. Find a way to hold the cloud down with the lid.',
+        check: (c) => atTop(c) && c.cloud.type !== 'none' && c.cloud.cappedByInversion,
+        demo: { inversionBaseKm: 2.2 },
+        hints: [
+          'The strength is already at its maximum. What else can you change about the lid?',
+          'Lower the inversion base a little, to about 7,200 ft (2.2 km), so the thermals have less room to gather speed.',
+        ],
+      },
     ],
     debrief:
-      'Same heat, same moisture — a small cumulus one moment and a storm-sized tower the next. The only thing that changed was the lid. A strong inversion keeps weather quiet however humid it is below. A weak one can hold all morning and then give way.',
+      'Same heat, same moisture — a small cumulus one moment and a storm-sized tower the next. The only thing that changed was the lid. Where it sits matters as much as how strong it is: low down it keeps cloud shallow, below the cloud base it leaves only haze, and on a scorching day only a lower lid held. A strong inversion keeps weather quiet however humid it is below. A weak one can hold all morning and then give way.',
     skyTip: 'Cloud tops all flattened at one height, or a sharp top to the haze, show you an inversion. If towers start punching through it in the afternoon, the lid is breaking.',
     quiz: {
       question: 'It is hot and very humid, but the cumulus stay small and flat-topped all day. The most likely reason is…',
@@ -417,6 +691,28 @@ export const LEVELS: Level[] = [
         check: (c) => c.cloud.type === 'cumulonimbus' && c.cloud.anvil,
         demo: { tempC: 32, dewPointC: 24, heatingExcessC: 2, lapseRate: 6.4 },
       },
+      {
+        id: 'dry-day',
+        setup: { tempC: 32, dewPointC: 18, heatingExcessC: 2, lapseRate: 6.4 },
+        text: () => 'Take one ingredient away: a hot, unstable afternoon, but dry air. Put the storm back.',
+        check: (c) => c.cloud.type === 'cumulonimbus' && c.cloud.anvil,
+        demo: { dewPointC: 24 },
+        hints: [
+          'Which line of the recipe is unticked?',
+          'Raise the dew point to about 75 °F (24 °C).',
+        ],
+      },
+      {
+        id: 'stable-day',
+        setup: { tempC: 32, dewPointC: 24, heatingExcessC: 2, lapseRate: 4.5 },
+        text: () => 'Another one gone: hot and humid, but stable. The tower stalls halfway up. Put the storm back.',
+        check: (c) => c.cloud.type === 'cumulonimbus' && c.cloud.anvil,
+        demo: { lapseRate: 6.4 },
+        hints: [
+          'The surroundings cool too slowly with height, so the cloudy parcel stops being buoyant.',
+          'Raise the lapse rate to about 3.5 °F per 1,000 ft (6.4 °C/km).',
+        ],
+      },
     ],
     debrief:
       'The storm stopped at the tropopause because the stratosphere above it is one enormous inversion. With nowhere to go, the rising air spread out flat. Take away any one ingredient — dry the air, stabilise it, or remove the heating — and the storm does not happen. (SkyLab does not yet model rain, lightning or gusts.)',
@@ -433,7 +729,7 @@ export const LEVELS: Level[] = [
     title: 'Read the sky',
     concept: 'Every cloud is a message about the air it formed in. Now run it backwards: make the air that makes the cloud.',
     intro: [
-      'This is the final level. All the controls are unlocked, including moisture aloft, the tropopause and wind. Build the atmosphere that produces each of these four skies, in any order.',
+      'This is the final level. All the controls are unlocked, including moisture aloft, the tropopause and wind. Build the atmosphere that produces each of these five skies, one after another.',
       'If you get stuck, think about what each one needs: how humid, how stable, how it is lifted, and whether there is a lid.',
     ],
     start: make({}),
@@ -444,6 +740,12 @@ export const LEVELS: Level[] = [
         text: () => 'Fog — cloud on the surface.',
         check: (c) => c.cloud.type === 'fog' || (c.model.surfaceRh >= 99.5 && c.zM < 400),
         demo: preset('coastal-fog'),
+      },
+      {
+        id: 'stratus',
+        text: () => 'Stratus — a flat, grey low layer, pushed up in stable air (Forced mode).',
+        check: (c) => c.cloud.type === 'stratus' && c.scenario.liftMode === 'forced' && atTop(c),
+        demo: { lapseRate: 4.5, liftHeightKm: 1.5 },
       },
       {
         id: 'cumulus',
@@ -465,7 +767,7 @@ export const LEVELS: Level[] = [
       },
     ],
     debrief:
-      'You can now read a sky in terms of causes. Fog: air cooled to its dew point. Small cumulus: thermals under a lid in dryish air. Stratocumulus: the same lid, but moist air that spreads out. Cumulonimbus: moisture, instability and a trigger with no lid until the tropopause. The Free Lab is yours for experiments of your own.',
+      'You can now read a sky in terms of causes. Fog: air cooled to its dew point. Stratus: stable air pushed up to a low cloud base. Small cumulus: thermals under a lid in dryish air. Stratocumulus: the same lid, but moist air that spreads out. Cumulonimbus: moisture, instability and a trigger with no lid until the tropopause. The Free Lab is yours for experiments of your own.',
     skyTip: 'Before you sail, look up and ask: how high are the bases, how tall are the tops, are they growing or flattening, and what is stopping them?',
     quiz: {
       question: 'Small cumulus in the morning are noticeably taller each time you look, with hard, bulging tops. You should expect…',
