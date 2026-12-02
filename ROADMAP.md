@@ -23,8 +23,8 @@ anvil, layered forms from forced lifting).
 
 ## Learn mode (done, brought forward from Phase 5)
 
-- Cloud curriculum in three tracks (basics, shaping clouds, cloud types; 19 levels), each level introducing one idea and one or two controls, with model-checked goals, debrief, real-sky tip and optional quiz
-- Progressive disclosure of on-screen data, unlock rewards and toolkit, hints on every goal, live recipe checklists for cloud types
+- Cloud curriculum in three tracks (basics, shaping clouds, cloud types; 19 levels), each level introducing one idea and one or two controls, with five model-checked challenges (some starting from a new situation), debrief, real-sky tip and optional quiz
+- Progressive disclosure of on-screen data, unlock rewards and toolkit, hints on every challenge, live recipe checklists for cloud types
 - Level unlocking and progress saved in local storage
 - Wind track (7 levels) with its own physics module and four scenes: pressure map, coast cross-section, cold front, storm outflow
 - Sky + Wind track (3 levels) linking the cloud model to the wind scenes

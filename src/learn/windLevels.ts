@@ -8,7 +8,7 @@ import {
   type BreezeResult, type FrontState, type OutflowResult, type PressureWindResult, type Surface,
 } from '../physics/wind'
 import { DEFAULT_SCENARIO } from '../scenario/constraints'
-import { fmtTempDelta, fmtWindSpeed, type UnitSystem, type WindUnit } from '../ui/format'
+import { fmtAlt, fmtTemp, fmtTempDelta, fmtWindSpeed, type UnitSystem, type WindUnit } from '../ui/format'
 import type { Quiz } from './levels'
 
 export type WindScene = 'pressure' | 'breeze' | 'front' | 'outflow' | 'storm'
@@ -104,6 +104,8 @@ export interface WindGoal {
   hints?: string[]
   /** Scene and state to show while this goal is the current one (question goals). */
   show?: { scene: WindScene; state: Partial<WindState> }
+  /** A fresh situation for this challenge, laid over the level's start when the learner presses Start. */
+  setup?: Partial<WindState>
 }
 
 export interface WindLevel {
@@ -124,6 +126,8 @@ const make = (o: Partial<WindState>): WindState => ({ ...DEFAULT_WIND_STATE, ...
 /** Smallest angle between two compass directions, degrees. */
 export const angleBetween = (a: number, b: number): number => Math.abs(((a - b + 540) % 360) - 180)
 const spd = (kt: number, w: WindUnit): string => fmtWindSpeed(kt, w)
+/** A distance in km, shown in nautical miles for US units (as the distance sliders are). */
+const dist = (km: number, u: UnitSystem): string => (u === 'us' ? `${Math.round(km * 0.5399568)} nm` : `${km} km`)
 
 export const WIND_LEVELS: WindLevel[] = [
   {
@@ -151,9 +155,33 @@ export const WIND_LEVELS: WindLevel[] = [
         check: (r) => r.pressure.surface.speedKt >= 34,
         demo: { dpHpa: 6, distanceKm: 250 },
       },
+      {
+        id: 'far-apart',
+        text: (u, w) => `Same wind, bigger map: make a ${spd(15, w)}–${spd(20, w)} wind with the High and Low at least ${dist(800, u)} apart.`,
+        check: (r) => r.state.distanceKm >= 800 && r.pressure.surface.speedKt >= 15 && r.pressure.surface.speedKt <= 20,
+        demo: { dpHpa: 7, distanceKm: 900 },
+      },
+      {
+        id: 'halve',
+        setup: { dpHpa: 10, distanceKm: 400 },
+        text: (u, w) => `A deep storm system: 10 hPa across ${dist(400, u)} gives about ${spd(55, w)}. Halve the wind, to ${spd(28, w)} or less, without changing the pressure difference.`,
+        check: (r) => r.state.dpHpa >= 9.75 && r.pressure.surface.speedKt <= 28,
+        demo: { distanceKm: 800 },
+      },
+      {
+        id: 'q-double',
+        text: () => 'Predict, then test it: double the pressure difference AND double the distance. What happens to the wind?',
+        check: () => false,
+        demo: {},
+        ask: {
+          options: ['It doubles', 'It stays the same', 'It halves'],
+          correct: 1,
+          because: 'Wind depends on the slope: the pressure difference divided by the distance. Double both and the slope, and so the wind, is unchanged.',
+        },
+      },
     ],
     debrief:
-      'With no pressure difference there was no wind at all. Doubling the difference doubled the wind, and so did halving the distance. That is why forecasters look at how tightly packed the isobars are: close together means strong wind, far apart means light air.',
+      'With no pressure difference there was no wind at all. Doubling the difference doubled the wind, and so did halving the distance; doubling both changed nothing. What counts is the slope: the difference divided by the distance. That is why forecasters look at how tightly packed the isobars are: close together means strong wind, far apart means light air.',
     skyTip: 'A barometer that is changing fast means the pressure pattern is steep or moving quickly. A fall of 3 hPa or more in three hours is a classic warning of strong wind to come.',
     quiz: {
       question: 'On a weather map the isobars over your sailing area are spaced very far apart. Expect…',
@@ -187,9 +215,32 @@ export const WIND_LEVELS: WindLevel[] = [
         check: (r) => angleBetween(r.pressure.surface.fromDeg, 0) <= 12,
         demo: { lowBearingDeg: 106 },
       },
+      {
+        id: 'southwest',
+        text: () => 'A south-westerly: the warm, humid wind that often blows just ahead of a cold front. Where is the Low?',
+        check: (r) => angleBetween(r.pressure.surface.fromDeg, 225) <= 12,
+        demo: { lowBearingDeg: 330 },
+      },
+      {
+        id: 'q-south',
+        text: () => 'Turn it around: put the Low due south of your boat (180°). Which way does the wind blow from?',
+        check: () => false,
+        demo: {},
+        ask: {
+          options: ['From the south, straight out of the Low', 'From the east, a little north of east', 'From the west'],
+          correct: 1,
+          because: 'With your back to an east wind you face west, and your left hand points south — at the Low. Friction angles the surface wind a little toward the Low, so it comes from just north of east.',
+        },
+      },
+      {
+        id: 'easterly',
+        text: () => 'An easterly: a Gulf low passing to the south often brings one to Galveston. Put the Low where it must be.',
+        check: (r) => angleBetween(r.pressure.surface.fromDeg, 90) <= 12,
+        demo: { lowBearingDeg: 195 },
+      },
     ],
     debrief:
-      'For a south-easterly the low had to sit to the west-south-west; for a norther, to the east. In both cases it was on the left of someone standing with their back to the wind. Turn that around and you have a forecasting tool: feel the wind, and you know roughly where the bad weather is — and whether the wind shifting means it is passing north or south of you.',
+      'For a south-easterly the low had to sit to the west-south-west; for a norther, to the east; for a south-westerly, to the north-north-west; for an easterly, to the south-south-west. Every time it was on the left of someone standing with their back to the wind. Turn that around and you have a forecasting tool: feel the wind, and you know roughly where the bad weather is — and whether the wind shifting means it is passing north or south of you.',
     skyTip: 'Back to the wind, low on your left (Northern Hemisphere). If the wind then shifts clockwise over the hours (veers), the low is passing on your left-hand side; anticlockwise (backs), on your right.',
     quiz: {
       question: 'You are facing directly into the wind. The low pressure is roughly…',
@@ -222,6 +273,35 @@ export const WIND_LEVELS: WindLevel[] = [
         text: (_u, w) => `Staying over land, raise the pressure difference until the surface wind is back up to ${spd(25, w)}. Note how much faster the wind aloft now is.`,
         check: (r) => r.state.surface === 'land' && r.pressure.surface.speedKt >= 25,
         demo: { surface: 'land', dpHpa: 7.5 },
+      },
+      {
+        id: 'sea-match',
+        text: (_u, w) => `Back out over open water: lower the pressure difference until the surface wind is about ${spd(25, w)} again (${spd(23, w)}–${spd(27, w)}).`,
+        check: (r) => r.state.surface === 'sea' && r.pressure.surface.speedKt >= 23 && r.pressure.surface.speedKt <= 27,
+        demo: { surface: 'sea', dpHpa: 5.5 },
+      },
+      {
+        id: 'q-angle',
+        text: () => 'Compare “Angle across the isobars” in the read-outs over land and over open water. Which is right?',
+        check: () => false,
+        demo: {},
+        ask: {
+          options: ['About 15° over land and 30° over water', 'About 30° over land and 15° over water', 'The same over both'],
+          correct: 1,
+          because: 'Rough land drags harder, so the wind slows more. Slower wind is turned less by the Earth’s rotation, so the pressure push bends it further toward the Low.',
+        },
+      },
+      {
+        id: 'q-harbour',
+        setup: { surface: 'land', dpHpa: 6 },
+        text: () => 'You motor out of a harbour, with land all around, onto open water. Switch the surface to see it happen. What does the wind do?',
+        check: () => false,
+        demo: {},
+        ask: {
+          options: ['It freshens and veers (shifts clockwise)', 'It eases and backs (shifts anticlockwise)', 'Nothing changes'],
+          correct: 0,
+          because: 'With less friction over water the wind is faster and turned less toward the Low, so it blows from a direction about 15° further clockwise.',
+        },
       },
     ],
     debrief:
@@ -259,9 +339,28 @@ export const WIND_LEVELS: WindLevel[] = [
         check: (r) => r.breeze.thermalKt > 5 && !r.breeze.established,
         demo: { landTempC: 33, gradientOnshoreKt: -20 },
       },
+      {
+        id: 'hold-on',
+        text: (_u, w) => `Now let the sea breeze win: keep it blowing onshore against an offshore large-scale wind of at least ${spd(8, w)}.`,
+        check: (r) => r.breeze.kind === 'sea-breeze' && r.state.gradientOnshoreKt <= -8,
+        demo: { landTempC: 34, gradientOnshoreKt: -9 },
+      },
+      {
+        id: 'helped',
+        text: (_u, w) => `Turn the large-scale wind onshore and get ${spd(20, w)} or more of onshore wind at the coast.`,
+        check: (r) => r.breeze.kind === 'sea-breeze' && r.state.gradientOnshoreKt > 0 && r.breeze.netKt >= 20,
+        demo: { landTempC: 33, gradientOnshoreKt: 10 },
+      },
+      {
+        id: 'spring',
+        setup: { landTempC: 22, seaTempC: 22, gradientOnshoreKt: 0 },
+        text: (u, w) => `A cool spring day: the Gulf is only ${fmtTemp(22, u, 0)}. Heat the land until the sea breeze itself reaches ${spd(10, w)}. Is it the land temperature that matters, or the difference?`,
+        check: (r) => r.breeze.kind === 'sea-breeze' && r.breeze.thermalKt >= 10,
+        demo: { landTempC: 27 },
+      },
     ],
     debrief:
-      'A few degrees of difference was enough for a good sailing breeze, and it grew as the land heated — which is why sea breezes start late morning, peak mid-afternoon and fade at sunset. An opposing wind did not just weaken it: beyond a point the breeze never arrived. (The breeze strength uses a density-current formula; the cut-off rule is a simplification.)',
+      'A few degrees of difference was enough for a good sailing breeze — on a cool spring day just as on a hot summer one — and it grew as the land heated — which is why sea breezes start late morning, peak mid-afternoon and fade at sunset. An opposing wind did not just weaken it: beyond a point the breeze never arrived. (The breeze strength uses a density-current formula; the cut-off rule is a simplification.)',
     skyTip: 'A calm, hot, clear morning with a light offshore drift is a classic sea-breeze day. Watch for a dark line of ripples approaching from seaward, and cumulus forming over the land.',
     quiz: {
       question: 'When is a sea breeze usually strongest?',
@@ -294,9 +393,33 @@ export const WIND_LEVELS: WindLevel[] = [
         check: (r) => r.breeze.deltaTC >= 5 && r.breeze.kind === 'sea-breeze',
         demo: { landTempC: 33 },
       },
+      {
+        id: 'q-stronger',
+        text: (u) => `Try both: make the land ${fmtTempDelta(5, u, 0)} cooler than the sea, then ${fmtTempDelta(5, u, 0)} warmer, and compare the wind at the coast. Which breeze is stronger?`,
+        check: () => false,
+        demo: {},
+        ask: {
+          options: ['The sea breeze, by day', 'The land breeze, by night', 'They are the same'],
+          correct: 0,
+          because: 'Daytime heating stirs a deep layer of air; night-time cooling chills only a shallow one. Less depth of heavy air means less push.',
+        },
+      },
+      {
+        id: 'winter',
+        setup: { landTempC: 18, seaTempC: 18 },
+        text: (u, w) => `A winter night: land and Gulf both at ${fmtTemp(18, u, 0)}. Cool the land until a land breeze of at least ${spd(5, w)} blows.`,
+        check: (r) => r.breeze.kind === 'land-breeze' && r.breeze.netKt <= -5,
+        demo: { landTempC: 14 },
+      },
+      {
+        id: 'match',
+        text: (_u, w) => `Make a land breeze as strong as a good sea breeze: ${spd(10, w)} offshore. How big a difference does it take?`,
+        check: (r) => r.breeze.kind === 'land-breeze' && r.breeze.netKt <= -10,
+        demo: { landTempC: 10 },
+      },
     ],
     debrief:
-      'The same temperature difference made a much stronger breeze by day than by night. Daytime heating stirs a deep layer of air; night-time cooling affects only a shallow one, so there is less weight of air to push. Between the two, around sunrise and sunset, there is often a calm.',
+      'The same temperature difference made a much stronger breeze by day than by night, so a 10-knot land breeze needed the land far colder than the sea. Daytime heating stirs a deep layer of air; night-time cooling affects only a shallow one, so there is less weight of air to push. Between the two, around sunrise and sunset, there is often a calm.',
     skyTip: 'Planning a dawn departure? Expect a light offshore wind that dies mid-morning, a lull, then the onshore breeze filling in.',
     quiz: {
       question: 'Just before sunrise on a clear, quiet night, the wind at the coast is most likely…',
@@ -329,9 +452,32 @@ export const WIND_LEVELS: WindLevel[] = [
         check: (r) => r.state.frontHour > 0 && 25 - r.front.tempC >= 5 && (r.front.wind.fromDeg >= 300 || r.front.wind.fromDeg <= 30),
         demo: { frontHour: 4 },
       },
+      {
+        id: 'gust',
+        text: () => 'Find the moment the wind is strongest. Watch the wind read-out as you move time back and forth.',
+        check: (r) => r.state.frontHour >= 0 && r.front.wind.speedKt >= coldFrontState(0, r.state.frontStrength).wind.speedKt - 3,
+        demo: { frontHour: 0.2 },
+      },
+      {
+        id: 'strong',
+        text: (u) => `Make it a strong front, and find the time when the air is at least ${fmtTempDelta(10, u, 0)} colder than before it arrived.`,
+        check: (r) => 25 - r.front.tempC >= 10,
+        demo: { frontStrength: 3, frontHour: 4 },
+      },
+      {
+        id: 'q-barometer',
+        text: () => 'Watch the barometer through the whole passage. Compared with how it fell before the front, how does it rise afterwards?',
+        check: () => false,
+        demo: {},
+        ask: {
+          options: ['Faster: a brisk rise behind the front', 'More slowly than it fell', 'It does not rise at all'],
+          correct: 0,
+          because: 'A steady fall ahead, a sharp turn at the front, and a brisk rise behind it as the colder, denser air arrives. A quick rise right after the wind shift tells you the front has passed.',
+        },
+      },
     ],
     debrief:
-      'Ahead of the front: a warm, humid southerly, pressure falling, cloud thickening. At the front: lowest pressure, a line of heavy showers or storms, and the wind jumping from south-west to north-west in minutes, often with its strongest gusts. Behind: pressure rising quickly, temperature and dew point dropping, the sky clearing. The wind shift is the front.',
+      'Ahead of the front: a warm, humid southerly, pressure falling, cloud thickening. At the front: lowest pressure, a line of heavy showers or storms, and the wind jumping from south-west to north-west in minutes, often with its strongest gusts. Behind: pressure rising quickly, temperature and dew point dropping, the sky clearing. The strongest wind comes with the shift, a stronger front brings a bigger drop in temperature, and the barometer rises faster than it fell. The wind shift is the front.',
     skyTip: 'A steadily falling barometer with a strengthening southerly is your warning. A dark line of cloud to the north-west means the shift is close: reef and prepare for a sudden wind from the opposite side.',
     quiz: {
       question: 'The wind has just swung from south-west to north-west and the barometer has started rising. The front…',
@@ -365,9 +511,33 @@ export const WIND_LEVELS: WindLevel[] = [
         check: (r) => r.outflow.arrived && r.state.outflowMinutes > 0,
         demo: { coldPoolC: 12, outflowMinutes: 60 },
       },
+      {
+        id: 'warning',
+        text: (_u, w) => `Plenty of warning: set up a gust front of at least ${spd(20, w)} that still takes 25 minutes or more to reach you.`,
+        check: (r) => r.outflow.speedKt >= 20 && r.outflow.arrivalMin >= 25,
+        demo: { coldPoolC: 7, stormDistanceKm: 16 },
+      },
+      {
+        id: 'q-twice',
+        text: () => 'Predict, then test it: make the outflow twice as cold. Does the gust front go twice as fast?',
+        check: () => false,
+        demo: {},
+        ask: {
+          options: ['Yes, exactly twice as fast', 'Faster, but much less than twice as fast', 'No faster at all'],
+          correct: 1,
+          because: 'Speed grows with the square root of how much colder, and so heavier, the outflow is: twice as cold is only about 40% faster. Even a mild outflow carries a brisk gust front.',
+        },
+      },
+      {
+        id: 'reef',
+        setup: { coldPoolC: 10, stormDistanceKm: 18, outflowMinutes: 0 },
+        text: (u) => `A storm ${dist(18, u)} away. Find the moment when its gust front is between 2 and 5 minutes from your boat: your last chance to finish reefing. Use the time slider, or press Play and watch.`,
+        check: (r) => !r.outflow.arrived && r.state.outflowMinutes > 0 && r.outflow.arrivalMin - r.state.outflowMinutes >= 2 && r.outflow.arrivalMin - r.state.outflowMinutes <= 5,
+        demo: { outflowMinutes: 20 },
+      },
     ],
     debrief:
-      'From 12 km away, a strong gust front reached you in about a quarter of an hour — and the rain was still well behind it. The speed here comes from a density-current formula; real gusts inside the outflow can be stronger still, and SkyLab does not predict them.',
+      'From 12 km away, a strong gust front reached you in about a quarter of an hour — and the rain was still well behind it. Only distance buys time, and twice the cold is far less than twice the speed. The speed here comes from a density-current formula; real gusts inside the outflow can be stronger still, and SkyLab does not predict them.',
     skyTip: 'A low, dark, shelf-like cloud advancing from a storm marks the gust front. If you see one, the wind shift is minutes away: shorten sail now, before the cold air arrives.',
     quiz: {
       question: 'A thunderstorm is several miles away and the air suddenly turns cool with a sharp gust from its direction. You should expect…',
@@ -403,9 +573,33 @@ export const TOGETHER_LEVELS: WindLevel[] = [
         check: (r) => r.breeze.kind === 'sea-breeze' && r.breeze.netKt >= 10 && !r.breeze.cloudLine,
         demo: { landTempC: 33, dewPointC: 12 },
       },
+      {
+        id: 'gentle',
+        text: (_u, w) => `A gentle breeze, under ${spd(8, w)}, with a cloud line anyway. A weak breeze is shallow, so where must the cloud base be?`,
+        check: (r) => r.breeze.kind === 'sea-breeze' && r.breeze.netKt < 8 && r.breeze.cloudLine,
+        demo: { landTempC: 29.5, dewPointC: 28 },
+      },
+      {
+        id: 'q-clear-sea',
+        text: () => 'The cloud line sits over the land, but the sky over the water stays clear. Why?',
+        check: () => false,
+        demo: {},
+        ask: {
+          options: ['Over the water the return flow is sinking, and sinking air warms and dries', 'There is no water vapor over the sea', 'The sea is too cold for any cloud to exist'],
+          correct: 0,
+          because: 'The breeze is a loop: up over the land, back out to sea aloft, and down over the water. Rising air cools to its dew point; sinking air warms away from it.',
+        },
+      },
+      {
+        id: 'offshore',
+        setup: { gradientOnshoreKt: -12, landTempC: 29, dewPointC: 14 },
+        text: (_u, w) => `A brisk ${spd(12, w)} offshore wind is blowing. Make the sea breeze push through it anyway, and draw its cloud line.`,
+        check: (r) => r.breeze.kind === 'sea-breeze' && r.breeze.cloudLine,
+        demo: { landTempC: 36, dewPointC: 27 },
+      },
     ],
     debrief:
-      'The wind was the same both times. Only the humidity changed, and with it the cloud base. In moist air the rising branch reaches its condensation level and you can see the breeze front as a line of cumulus; in dry air the same circulation is invisible.',
+      'The wind was the same both times. Only the humidity changed, and with it the cloud base. A gentle, shallow breeze needed a very low base; against an offshore wind the breeze had to be strong to arrive at all. In moist air the rising branch reaches its condensation level and you can see the breeze front as a line of cumulus; in dry air the same circulation is invisible.',
     skyTip: 'Cumulus building over the shore while it stays clear offshore means the sea breeze is working. If those cumulus grow tall along the line, the breeze front may trigger afternoon showers or storms just inland.',
     quiz: {
       question: 'A line of cumulus sits a mile or two inland along the coast while the sky over the water is clear. Most likely…',
@@ -438,6 +632,24 @@ export const TOGETHER_LEVELS: WindLevel[] = [
         check: (r) => r.storm.exists && r.outflow.speedKt >= 18,
         demo: { airTempC: 32, airDewC: 24 },
       },
+      {
+        id: 'soggy',
+        text: (_u, w) => `Now the opposite: a storm whose gust front is gentle, under ${spd(12, w)}.`,
+        check: (r) => r.storm.exists && r.outflow.speedKt < 12,
+        demo: { airTempC: 30, airDewC: 28 },
+      },
+      {
+        id: 'high-base',
+        text: (u) => `Grow a storm with its cloud base above ${fmtAlt(1400, u)}: the high-based kind.`,
+        check: (r) => r.storm.exists && r.storm.cloudBaseM >= 1400,
+        demo: { airTempC: 36, airDewC: 26 },
+      },
+      {
+        id: 'clock',
+        text: (u) => `Your boat is ${dist(10, u)} from the storm. Find air whose gust front reaches you in under 18 minutes, then press Restart and Play to watch it arrive.`,
+        check: (r) => r.storm.exists && r.outflow.arrived && r.state.outflowMinutes > 0 && r.state.outflowMinutes <= 18,
+        demo: { airTempC: 36, airDewC: 26, outflowMinutes: 17 },
+      },
     ],
     debrief:
       'The very humid air gave a storm with a mild outflow. Air with a bigger gap between temperature and dew point still built a storm — with a higher cloud base — and its rain fell through a deeper, drier layer, producing a colder, faster gust front. Widen the gap too far and the storm never forms. (The cooling used is the most evaporation could achieve, so treat the speed as an upper estimate.)',
@@ -454,7 +666,7 @@ export const TOGETHER_LEVELS: WindLevel[] = [
     title: 'What happens next?',
     concept: 'Reading weather is putting the sky, the wind and the barometer together and asking what they are about to do.',
     intro: [
-      'This is the last level. Three situations a Galveston sailor really meets. Each shows what you can observe from the cockpit. Decide what comes next.',
+      'This is the last level. Five situations a Galveston sailor really meets. Each shows what you can observe from the cockpit. Decide what comes next.',
     ],
     scene: 'front',
     start: make({ frontHour: -6, frontStrength: 2 }),
@@ -508,9 +720,41 @@ export const TOGETHER_LEVELS: WindLevel[] = [
           because: 'The shelf cloud is the gust front. It outruns the rain, and the calm, warm air you are in is the last of it.',
         },
       },
+      {
+        id: 'q-dawn',
+        text: () => 'Dawn after a clear, still night. A light breeze is blowing off the land, the barometer is steady, and the sky is cloudless.',
+        check: () => false,
+        demo: {},
+        show: { scene: 'breeze', state: { landTempC: 22, seaTempC: 28, gradientOnshoreKt: 0, dewPointC: 16 } },
+        ask: {
+          options: [
+            'The land breeze dies mid-morning, then after a calm a sea breeze fills in',
+            'A cold front will arrive within the hour',
+            'A gale will build from the land',
+          ],
+          correct: 0,
+          because: 'The land cooled below the sea overnight, so cool air drains offshore. As the sun heats the land the difference reverses, passing through a calm on the way.',
+        },
+      },
+      {
+        id: 'q-behind',
+        text: () => 'The wind has swung to the north-west and is gusting. The barometer is climbing quickly, the air has turned sharply cooler and drier, and the sky is clearing.',
+        check: () => false,
+        demo: {},
+        show: { scene: 'front', state: { frontHour: 3, frontStrength: 2 } },
+        ask: {
+          options: [
+            'The front is still on its way: expect the wind shift later',
+            'The front has passed: a fresh, gusty north-westerly that eases and backs to the north, with clear, dry air',
+            'A sea breeze is starting',
+          ],
+          correct: 1,
+          because: 'A shift to the north-west, a fast-rising barometer and colder, drier air are the signature of the air behind a cold front. The worst is over.',
+        },
+      },
     ],
     debrief:
-      'A front, a sea breeze and a gust front can all bring a wind shift, but each has its own signature in the barometer, the sky and the timing. That is reading the weather: not memorising cloud names, but knowing what makes each one and what it means is about to happen at the surface.',
+      'A front, a sea breeze, a land breeze and a gust front can all bring a wind shift, but each has its own signature in the barometer, the sky and the timing. That is reading the weather: not memorising cloud names, but knowing what makes each one and what it means is about to happen at the surface.',
     skyTip: 'Make it a habit: every half hour, note the wind direction and strength, glance at the barometer, and look at the sky upwind. Changes in any of the three are the message.',
     quiz: {
       question: 'Which single observation best separates an approaching front from a sea breeze?',
@@ -540,6 +784,25 @@ const WIND_HINTS: Record<string, string[]> = {
   't-sea-breeze-clouds/cloudy': ['First get the breeze: land about 9 °F (5 °C) or more warmer than the sea. Then raise the dew point so the cloud base drops inside the circulation.', 'Try land 92 °F (33 °C) with a dew point of 79 °F (26 °C).'],
   't-sea-breeze-clouds/blue': ['Keep the land hot and lower the dew point until the cloud line vanishes.', 'Try a dew point of 54 °F (12 °C).'],
   't-storm-breath/storm': ['Storms need heat and moisture. Raise both the temperature and the dew point.', 'Try 90 °F (32 °C) with a dew point of 77 °F (25 °C).'],
+  'w-pressure-makes-wind/far-apart': ['A longer distance spreads the same pressure difference out, so you need a bigger difference to get the same wind.', 'Try about 7 hPa over 900 km (490 nm).'],
+  'w-pressure-makes-wind/halve': ['Leave the pressure difference alone. What else sets how steep the pressure slope is?', 'Double the distance, to about 800 km (430 nm).'],
+  'w-turning-wind/southwest': ['A south-west wind blows toward the north-east. With your back to it, your left hand points north-west.', 'Set the direction to about 330°.'],
+  'w-turning-wind/easterly': ['An east wind blows toward the west. With your back to it, your left hand points south.', 'Set the direction to about 195°.'],
+  'w-friction/sea-match': ['Switch “Surface under the wind” to Open water first, then bring the pressure difference down.', 'About 5.5–6 hPa.'],
+  'w-sea-breeze/hold-on': ['The breeze is held off when the opposing wind is stronger than it. Make the breeze stronger, or the opposing wind weaker.', 'Land about 93 °F (34 °C) with an offshore wind of 8–10 kt.'],
+  'w-sea-breeze/helped': ['An onshore large-scale wind adds to the sea breeze.', 'Land about 92 °F (33 °C) with 10 kt onshore.'],
+  'w-sea-breeze/spring': ['The breeze is driven by the difference between land and sea, not by how hot the land is.', 'About 9 °F (5 °C) warmer than the sea: around 81 °F (27 °C).'],
+  'w-land-breeze/winter': ['It is the difference that counts, not the temperature itself.', 'Cool the land about 4 °C (7 °F) below the sea.'],
+  'w-land-breeze/match': ['Cool the land much further. At night it takes a bigger difference to make the same wind.', 'About 8 °C (14 °F) cooler than the sea.'],
+  'w-cold-front/gust': ['The strongest wind comes with the wind shift itself.', 'Just after 0 hours: the first half hour after the front passes.'],
+  'w-cold-front/strong': ['Raise “Strength of the front”, then move time to a few hours after the front.', 'Strength 3, about 4 hours after.'],
+  'w-outflow/warning': ['A faster gust front gives you less time. The only thing that buys time is distance.', 'About 13 °F (7 °C) colder, with the storm about 9 nm (16 km) away.'],
+  'w-outflow/reef': ['The read-outs show how many minutes the gust front takes to reach you. Subtract the time already gone.', 'It arrives after about 24 minutes, so stop the clock between 19 and 22 minutes.'],
+  't-sea-breeze-clouds/gentle': ['Make the land only a little warmer than the sea, then raise the dew point until the cloud base drops inside the shallow circulation.', 'Land about 85 °F (29.5 °C) with a dew point of about 82 °F (28 °C).'],
+  't-sea-breeze-clouds/offshore': ['The breeze only reaches the coast if it is stronger than the opposing wind, so the land must be much hotter than the sea. Then raise the dew point for the cloud line.', 'Land about 97 °F (36 °C) with a dew point of about 81 °F (27 °C).'],
+  't-storm-breath/soggy': ['Very humid air: rain falling through it can barely evaporate, so it hardly cools the downdraft.', 'Try 86 °F (30 °C) with a dew point of 82 °F (28 °C).'],
+  't-storm-breath/high-base': ['A high base needs a big gap between temperature and dew point, but not so big that the storm cannot form. Make it hotter.', 'Try 97 °F (36 °C) with a dew point of 79 °F (26 °C).'],
+  't-storm-breath/clock': ['It needs a fast gust front: high-based storms in hot air give the fastest.', 'Try 97 °F (36 °C) with a dew point of 79 °F (26 °C), then press Restart and Play.'],
   't-storm-breath/violent': ['Keep the storm but widen the gap between temperature and dew point a little: lower the dew point 2–4 °F at a time.', 'Try 90 °F (32 °C) with a dew point of 75 °F (24 °C). Too wide a gap and the storm disappears.'],
 }
 for (const level of [...WIND_LEVELS, ...TOGETHER_LEVELS]) {
