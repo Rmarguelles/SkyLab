@@ -107,6 +107,7 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null)
   const [saved, setSaved] = useState<SavedScenario[]>(() => loadSaved())
   const [saveName, setSaveName] = useState('')
+  const [confirmingReset, setConfirmingReset] = useState(false)
 
   useEffect(() => {
     try {
@@ -246,8 +247,9 @@ export default function App() {
     { id: 'wind', label: 'Wind', done: countDone(progress, WIND_IDS), total: WIND_IDS.length, open: true, lock: '' },
     { id: 'together', label: 'Sky + Wind', done: countDone(progress, TOGETHER_IDS), total: TOGETHER_IDS.length, open: togetherOpen, lock: 'Finish Cloud types and Wind to unlock' },
   ]
+  // Confirmed in the page itself: browser confirm() dialogs are blocked where SkyLab is embedded.
   const resetProgress = () => {
-    if (!window.confirm('Start every track again from level 1? Your completed levels and unlocked toolkit will be cleared. Saved Free Lab experiments are kept.')) return
+    setConfirmingReset(false)
     updateProgress({ completed: [], unlockAll: false })
     setTrack('basics')
     startLevel(0, cloudLevels('basics'))
@@ -332,9 +334,21 @@ export default function App() {
               <span className={`ml-2 tabular-nums ${track === t.id ? 'text-sky-100' : 'text-slate-400'}`}>{t.done}/{t.total}</span>
             </button>
           ))}
-          <button type="button" onClick={resetProgress} className="ml-auto rounded-md border border-ink-600 px-2.5 py-1 text-[12px] text-slate-300 hover:bg-ink-700 hover:text-white">
-            ↺ Reset progress
-          </button>
+          {confirmingReset ? (
+            <div role="group" aria-label="Confirm reset" className="ml-auto flex flex-wrap items-center gap-2 text-[12px] text-slate-300">
+              <span>Start every track again from level 1? Saved Free Lab experiments are kept.</span>
+              <button type="button" onClick={resetProgress} className="rounded-md border border-rose-400 bg-rose-600 px-2.5 py-1 font-semibold text-white hover:bg-rose-500">
+                Reset progress
+              </button>
+              <button type="button" autoFocus onClick={() => setConfirmingReset(false)} className="rounded-md border border-ink-600 px-2.5 py-1 text-slate-200 hover:bg-ink-700">
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setConfirmingReset(true)} className="ml-auto rounded-md border border-ink-600 px-2.5 py-1 text-[12px] text-slate-300 hover:bg-ink-700 hover:text-white">
+              ↺ Reset progress
+            </button>
+          )}
         </div>
       )}
       {learning && (
