@@ -44,6 +44,7 @@ Then open the address Vite prints (normally http://localhost:5173).
 | `npm test` | Run the physics and input-constraint tests (Vitest) |
 | `npm run typecheck` | Strict TypeScript check |
 | `npm run build` | Type-check and build to `dist/` |
+| `npm run build:single` | Build one self-contained `dist/SkyLab.html` to share; it opens by double-clicking, with no server or install |
 | `npm run preview` | Serve the production build locally |
 
 Everything runs in the browser. There is no backend, account or weather API.
