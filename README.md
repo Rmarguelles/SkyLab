@@ -53,9 +53,28 @@ Saved experiments and preferences are kept in the browser's local storage.
 ## Learn mode (levels)
 
 Each level introduces one idea, shows only the one or two controls it needs,
-and sets a mission. Goals are checked against what the physics model actually
-produces (a cloud base below 500 m, a parcel warmer than its surroundings, an
-anvil at the tropopause) — never against slider positions.
+and sets **five challenges** that work the idea from different angles. Challenges
+are checked against what the physics model actually produces (a cloud base below
+500 m, a parcel warmer than its surroundings, an anvil at the tropopause).
+
+- **Five challenges, in order.** Only the current challenge is checked, and a
+  ticked one stays ticked. Later challenges stay locked, so their wording does
+  not give away earlier answers. A level is complete when all five are done.
+- **Different angles on one idea.** Challenges go the other way (warm the air
+  back up, clear the fog), hit an exact target (put the cloud base at 1,500 m,
+  cool the parcel by exactly 20 °C), change the situation (a drier day,
+  tropical air, a scorching afternoon), or ask the learner to predict and then
+  test ("double the pressure difference and the distance: what happens?").
+- **New situations.** A challenge that changes the air shows a **Start
+  challenge** button. Pressing it resets the controls to that situation and sends
+  a new parcel up; until then the challenge is not checked, so nothing left over
+  from the previous one can complete it. "Reset this challenge" restarts it.
+- **Recipe drills.** In the cloud-type levels, each challenge breaks a different
+  ingredient of the recipe (no lift, dry air, unstable air, a weak or high lid),
+  and the last breaks them all, so the checklist is used five times over.
+- **Borrowed controls.** A challenge can free a control for its own duration. In
+  "What pressure does", temperature is unlocked for one challenge so the learner
+  can compare the two directly.
 
 - **Progressive disclosure.** Level 1 shows the picture, one slider and three
   numbers. Pressure, humidity, the cloud-base line, the graph, the surrounding
@@ -64,17 +83,22 @@ anvil at the tropopause) — never against slider positions.
 - **Rewards.** Finishing a level unlocks its variable, tool or cloud ("New
   variable unlocked!") and adds it to a toolkit that summarises what each one
   does.
-- **Hints.** Every goal has a "Need a hint?" button that reveals help one step
+- **Hints.** Every challenge has a "Need a hint?" button that reveals help one step
   at a time, ending with values that work.
 - **Recipe checklists.** Cloud-type levels list what that cloud needs, tick
   each ingredient live as the model satisfies it, and say what to change next.
-- **Question goals.** Some goals are answered by observation rather than by a
-  slider (for example, what happens to the cloud base when pressure changes).
+- **Question challenges.** Some challenges are answered by observation rather
+  than by a slider (for example, what happens to the cloud base when pressure
+  changes). The controls stay live, so the learner can try it before choosing.
 
 Levels are data in `src/learn/levels.ts`, `src/learn/curriculum.ts` and
-`src/learn/windLevels.ts`. Tests prove every goal is reachable by the models,
-every recipe is satisfied by its solution, no level starts already solved, and
-the amount on screen only ever grows.
+`src/learn/windLevels.ts`; the challenge sequencing helpers are in
+`src/learn/challenges.ts`. Tests prove that every level has exactly five
+challenges, every challenge can be reached by the models from its own starting
+point, no challenge is already met when it is handed out (anywhere along the
+parcel's climb), every new situation is a valid scenario, every recipe is
+satisfied by a solution, no level starts already solved, and the amount on
+screen only ever grows.
 
 ### Wind track
 
@@ -94,7 +118,7 @@ the amount on screen only ever grows.
 |---|---|---|
 | 1 | Clouds that mark the breeze | The sea breeze's rising branch makes a cumulus line only if the cloud base is low enough |
 | 2 | The storm's cold breath | The cloud model decides whether a storm forms; the dryness below it sets how fast the gust front travels |
-| 3 | What happens next? | Three observed situations; choose what the weather will do |
+| 3 | What happens next? | Five observed situations; choose what the weather will do |
 
 ## Using the Free Lab
 
@@ -277,7 +301,7 @@ idealised parcel.
 
 ## Tests
 
-`npm test` runs 215 tests covering, among others:
+`npm test` runs 293 tests covering, among others:
 
 - pressure decreases with altitude and matches the Standard Atmosphere;
 - unsaturated rising air cools at about 9.8 °C/km and sinking air warms by compression;
@@ -288,7 +312,7 @@ idealised parcel.
 - environmental stability changes parcel buoyancy;
 - a strong inversion limits naturally buoyant ascent, and forced lifting is distinguished from it;
 - each preset produces the cloud it describes;
-- every learning level in all three tracks starts unsolved and every goal can be reached;
+- every learning level in every track has five challenges; each starts unsolved and can be reached from its own starting point;
 - wind: geostrophic speed and direction, friction slowing and backing the wind, Buys Ballot's law, sea and land breezes, outflow speed and arrival, wet-bulb cooling;
 - unit conversions, input limits, and the temperature/dew point/humidity coupling (including cooling below the dew point).
 

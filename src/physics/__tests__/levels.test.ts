@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateGoals, goalContext, LEVELS as BASE_LEVELS } from '../../learn/levels'
+import { evaluateGoals, goalContext, LEVELS as BASE_LEVELS, type Goal, type Level } from '../../learn/levels'
 import { ALL_CLOUD_LEVELS as LEVELS, CLOUD_TRACKS, hudFor } from '../../learn/curriculum'
+import { CHALLENGES_PER_LEVEL, challengeStart } from '../../learn/challenges'
 import { runModel } from '../model'
 import { sanitizeScenario } from '../../scenario/constraints'
+import type { Scenario } from '../../scenario/types'
+
+/** Heights the animated parcel passes through on its way up: the goal is checked at each. */
+const FRACTIONS = [0, 0.25, 0.5, 0.75, 1]
+
+/** Is the challenge met anywhere along the parcel's climb in this scenario? */
+function metDuringClimb(goal: Goal, scenario: Scenario): boolean[] {
+  const model = runModel(scenario)
+  return FRACTIONS.map((f) => goal.check(goalContext(scenario, f * model.targetTopM, model)))
+}
+
+/** The state a challenge starts from, and the state its worked solution leaves behind. */
+const startOf = (level: Level, i: number): Scenario => sanitizeScenario(challengeStart(level.start, level.goals, i))
+const solvedOf = (level: Level, i: number): Scenario => sanitizeScenario({ ...startOf(level, i), ...level.goals[i].demo })
 
 describe('learning levels', () => {
   it('has unique ids', () => {
@@ -10,8 +25,22 @@ describe('learning levels', () => {
   })
 
   describe.each(LEVELS.map((l) => [l.title, l] as const))('%s', (_title, level) => {
-    it('starts from a valid scenario', () => {
+    it(`has exactly ${CHALLENGES_PER_LEVEL} challenges with unique ids`, () => {
+      expect(level.goals).toHaveLength(CHALLENGES_PER_LEVEL)
+      expect(new Set(level.goals.map((g) => g.id)).size).toBe(CHALLENGES_PER_LEVEL)
+    })
+
+    it('starts from a valid scenario, and every fresh situation is valid too', () => {
       expect(sanitizeScenario(level.start)).toEqual(level.start)
+      expect(level.goals[0].setup, 'the first challenge starts from the level itself').toBeUndefined()
+      level.goals.forEach((goal, i) => {
+        if (!goal.setup) return
+        const s = { ...level.start, ...goal.setup }
+        expect(sanitizeScenario(s), `setup of "${goal.id}"`).toEqual(s)
+        // A challenge that changes the situation should be about it, not leave the learner to notice.
+        expect(goal.text('metric').length, `text of "${goal.id}"`).toBeGreaterThan(30)
+        expect(i).toBeGreaterThan(0)
+      })
     })
 
     it('is not already complete at the start, even after pressing Play', () => {
@@ -23,31 +52,54 @@ describe('learning levels', () => {
       expect(atRest[atRest.length - 1] && played[played.length - 1]).toBe(false)
     })
 
-    it('has goals the physics model can actually reach', () => {
+    it('has challenges the physics model can actually reach, each from its own starting point', () => {
       level.goals.forEach((goal, i) => {
         if (goal.ask) {
           expect(goal.ask.correct).toBeLessThan(goal.ask.options.length)
           return
         }
-        const scenario = sanitizeScenario({ ...level.start, ...goal.demo })
+        const scenario = solvedOf(level, i)
         const top = runModel(scenario).targetTopM
-        expect(evaluateGoals(level, scenario, top)[i], `goal "${goal.id}"`).toBe(true)
+        expect(goal.check(goalContext(scenario, top)), `challenge "${goal.id}"`).toBe(true)
       })
     })
 
-    it('gives help: a hint for every goal, and a recipe that the solution satisfies', () => {
+    it('never hands out a challenge that is already done', () => {
+      level.goals.forEach((goal, i) => {
+        if (goal.ask || i === 0) return
+        if (goal.setup) {
+          // A fresh situation must need work at every point of the parcel's climb.
+          expect(metDuringClimb(goal, startOf(level, i)).some(Boolean), `"${goal.id}" is met as soon as it starts`).toBe(false)
+        } else {
+          // Carrying on from the previous answer must still need something done (a change, or at least pressing Play).
+          const met = metDuringClimb(goal, solvedOf(level, i - 1))
+          expect(met[0] && met[met.length - 1], `"${goal.id}" is already met by the answer to the challenge before it`).toBe(false)
+        }
+      })
+    })
+
+    it('gives help: a hint for every challenge, and a recipe that the solution satisfies', () => {
       for (const goal of level.goals) if (!goal.ask) expect(goal.hints?.length ?? 0, `hint for "${goal.id}"`).toBeGreaterThan(0)
       if (!level.recipe) return
-      // Some goal's solution must satisfy every line of the recipe.
-      const satisfied = level.goals.some((goal) => {
-        const scenario = sanitizeScenario({ ...level.start, ...goal.demo })
-        const ctx = goalContext(scenario, runModel(scenario).targetTopM)
+      const satisfied = (s: Scenario) => {
+        const ctx = goalContext(s, runModel(s).targetTopM)
         return level.recipe!.every((item) => item.ok(ctx))
+      }
+      // Some challenge's solution must satisfy every line of the recipe…
+      expect(level.goals.some((g, i) => !g.ask && satisfied(solvedOf(level, i))), 'a solution satisfies the whole recipe').toBe(true)
+      // …and the level, and every fresh situation that shows the recipe, must leave something to do.
+      expect(satisfied(level.start)).toBe(false)
+      level.goals.forEach((goal, i) => {
+        if (goal.setup && !goal.hideRecipe) expect(satisfied(startOf(level, i)), `recipe already complete for "${goal.id}"`).toBe(false)
       })
-      expect(satisfied, 'a solution satisfies the whole recipe').toBe(true)
-      // …and the starting state must leave something to do.
-      const startCtx = goalContext(level.start, runModel(level.start).targetTopM)
-      expect(level.recipe.every((item) => item.ok(startCtx))).toBe(false)
+    })
+
+    it('only frees controls the level does not already show', () => {
+      for (const goal of level.goals) {
+        for (const key of goal.controls ?? []) {
+          expect(level.controls === 'all' || !level.controls.includes(key), `${goal.id}: ${key}`).toBe(true)
+        }
+      }
     })
 
     it('has a quiz with a valid answer', () => {
@@ -58,36 +110,54 @@ describe('learning levels', () => {
 })
 
 describe('level 1 stays simple', () => {
-  it('keeps the cloud small and capped however much heat is added', () => {
+  it('keeps the cloud small and capped however much heat is added, in every situation it offers', () => {
     const level = BASE_LEVELS[0]
-    for (const heat of [0.5, 1, 2, 3, 5]) {
-      const model = runModel({ ...level.start, heatingExcessC: heat })
-      expect(model.stability.naturalTopM).toBeLessThan(3200)
+    for (let i = 0; i < level.goals.length; i++) {
+      for (const heat of [0.5, 1, 2, 3, 5]) {
+        const model = runModel({ ...startOf(level, i), heatingExcessC: heat })
+        expect(model.stability.naturalTopM).toBeLessThan(3200)
+      }
     }
   })
 })
 
-import { computeWind, evaluateWindGoals, TOGETHER_LEVELS, WIND_LEVELS } from '../../learn/windLevels'
+import { challengeStart as windStart } from '../../learn/challenges'
+import { computeWind, evaluateWindGoals, TOGETHER_LEVELS, WIND_LEVELS, type WindLevel, type WindState } from '../../learn/windLevels'
 
 describe('wind and combined levels', () => {
   const all = [...WIND_LEVELS, ...TOGETHER_LEVELS]
+  const wStart = (level: WindLevel, i: number): WindState => windStart(level.start, level.goals, i)
+  const wSolved = (level: WindLevel, i: number): WindState => ({ ...wStart(level, i), ...level.goals[i].demo })
+
   it('has ids unique across every track', () => {
     const ids = [...LEVELS.map((l) => l.id), ...all.map((l) => l.id)]
     expect(new Set(ids).size).toBe(ids.length)
   })
   describe.each(all.map((l) => [l.title, l] as const))('%s', (_title, level) => {
+    it(`has exactly ${CHALLENGES_PER_LEVEL} challenges with unique ids`, () => {
+      expect(level.goals).toHaveLength(CHALLENGES_PER_LEVEL)
+      expect(new Set(level.goals.map((g) => g.id)).size).toBe(CHALLENGES_PER_LEVEL)
+      expect(level.goals[0].setup).toBeUndefined()
+    })
     it('is not already complete at the start', () => {
       const start = evaluateWindGoals(level, level.start)
       expect(start.every(Boolean)).toBe(false)
       expect(start[start.length - 1]).toBe(false)
     })
-    it('has goals the wind model can actually reach', () => {
+    it('has challenges the wind model can actually reach, each from its own starting point', () => {
       level.goals.forEach((goal, i) => {
         if (goal.ask) {
           expect(goal.ask.correct).toBeLessThan(goal.ask.options.length)
           return
         }
-        expect(evaluateWindGoals(level, { ...level.start, ...goal.demo })[i], `goal "${goal.id}"`).toBe(true)
+        expect(evaluateWindGoals(level, wSolved(level, i))[i], `challenge "${goal.id}"`).toBe(true)
+      })
+    })
+    it('never hands out a challenge that is already done', () => {
+      level.goals.forEach((goal, i) => {
+        if (goal.ask || i === 0) return
+        const from = goal.setup ? wStart(level, i) : wSolved(level, i - 1)
+        expect(evaluateWindGoals(level, from)[i], `"${goal.id}" is met as soon as it starts`).toBe(false)
       })
     })
     it('offers a hint for every model-checked goal', () => {
@@ -95,6 +165,7 @@ describe('wind and combined levels', () => {
     })
     it('only exposes controls that exist', () => {
       for (const key of level.controls) expect(key in level.start).toBe(true)
+      for (const goal of level.goals) for (const key of Object.keys(goal.setup ?? {})) expect(key in level.start, `${goal.id}: ${key}`).toBe(true)
       expect(computeWind(level.start, level.scene).state).toBe(level.start)
     })
   })

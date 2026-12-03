@@ -10,7 +10,8 @@ import { ProfileCharts } from './components/ProfileCharts'
 import { Provenance } from './components/Provenance'
 import { buildExplanation } from './explain/explain'
 import { CLOUD_TRACKS, earnedUnlocks, FULL_HUD, hudFor, type CloudTrackId } from './learn/curriculum'
-import { evaluateGoals, goalContext, type Level } from './learn/levels'
+import { awaitingSetup, currentChallenge, markChallenge } from './learn/challenges'
+import { goalContext, type ControlKey, type Level } from './learn/levels'
 import { countDone, loadProgress, markComplete, nextLevelIndex, saveProgress, type Progress } from './learn/progress'
 import { TOGETHER_LEVELS, WIND_LEVELS } from './learn/windLevels'
 import { cloudAt, runModel } from './physics/model'
@@ -90,6 +91,8 @@ export default function App() {
   }, [initialPrefs])
   const [levelIndex, setLevelIndex] = useState(initialLevel.index)
   const [goalsDone, setGoalsDone] = useState<boolean[]>([])
+  /** Index of the challenge whose fresh situation the learner has started (challenge 1 needs none). */
+  const [started, setStarted] = useState(0)
   // `learning` means a cloud track is on screen: it shares the cloud simulator with the Free Lab.
   const learning = view === 'learn' && isCloudTrack(track)
   const windTrack = view === 'learn' && !isCloudTrack(track)
@@ -157,18 +160,21 @@ export default function App() {
   // What is on screen grows level by level; the Free Lab shows everything.
   const hud = useMemo(() => (learning ? hudFor(level.id) : FULL_HUD), [learning, level])
   const explanation = useMemo(() => buildExplanation(model, z, units, hud.has('humidity')), [model, z, units, hud])
+  // ---- Learn mode: challenges are taken one at a time, in order ----
+  const challenge = learning ? currentChallenge(goalsDone, level.goals.length) : -1
+  const goal = challenge >= 0 ? level.goals[challenge] : undefined
+  const waiting = learning && awaitingSetup(level.goals, challenge, started)
   const recipe = useMemo(() => {
-    if (!learning || !level.recipe) return undefined
+    if (!learning || !level.recipe || goal?.hideRecipe) return undefined
     const ctx = goalContext(scenario, z, model)
     return level.recipe.map((item) => ({ label: item.label, ok: item.ok(ctx), tip: item.tip }))
-  }, [learning, level, scenario, z, model])
+  }, [learning, level, goal, scenario, z, model])
 
-  // ---- Learn mode: goals are checked against the model and stay ticked once met ----
+  // Only the current challenge is checked against the model; once met it stays ticked.
   useEffect(() => {
-    if (!learning) return
-    const now = evaluateGoals(level, scenario, z, model)
-    setGoalsDone((prev) => (now.some((ok, i) => ok && !prev[i]) ? now.map((ok, i) => ok || prev[i] === true) : prev))
-  }, [learning, level, scenario, z, model])
+    if (!goal || goal.ask || waiting) return
+    if (goal.check(goalContext(scenario, z, model))) setGoalsDone((prev) => markChallenge(prev, challenge, level.goals.length))
+  }, [goal, waiting, challenge, level, scenario, z, model])
   const levelComplete = learning && level.goals.every((_, i) => goalsDone[i])
   const updateProgress = (next: Progress) => {
     setProgress(next)
@@ -216,10 +222,18 @@ export default function App() {
     const next = list[index]
     setLevelIndex(index)
     setGoalsDone([])
+    setStarted(0)
     setShowDryParcel(next.showDryParcel === true)
     setShowHumidity(false)
     setExpanded(false)
     loadScenario(next.start)
+  }
+  /** Lay a challenge's fresh situation over the level's start and send a new parcel up. */
+  const startChallenge = (i: number) => {
+    const setup = level.goals[i]?.setup
+    if (!setup) return
+    setStarted(i)
+    loadScenario({ ...level.start, ...setup })
   }
   const openCloudTrack = (id: Track) => {
     const list = cloudLevels(id)
@@ -267,6 +281,10 @@ export default function App() {
   }
 
   const advanced = learning ? level.controls === 'all' : mode === 'advanced'
+  // A challenge can free extra controls for its own duration.
+  const extra: ControlKey[] = goal?.controls ?? []
+  const onlyControls = learning && level.controls !== 'all' ? [...level.controls, ...extra] : null
+  const lockedControls = learning ? level.locked?.filter((k) => !extra.includes(k)) : undefined
   const canToggleLift = !learning || level.controls === 'all' || level.controls.includes('liftMode')
   const preset = PRESETS.find((p) => p.id === presetId)
   const canMove = targetTopM > 0
@@ -472,8 +490,8 @@ export default function App() {
               <>
                 <LevelPanel
                   key={level.id} level={level} index={levelIndex} total={levels.length} goalsDone={goalsDone} units={units} windUnit={windUnit}
-                  recipe={recipe}
-                  onAnswer={(i) => setGoalsDone((prev) => level.goals.map((_, k) => k === i || prev[k] === true))}
+                  recipe={recipe} started={started} onStartChallenge={startChallenge}
+                  onAnswer={(i) => setGoalsDone((prev) => markChallenge(prev, i, level.goals.length))}
                   hasNext={levelIndex < levels.length - 1}
                   onNext={() => startLevel(levelIndex + 1)} onRestart={() => startLevel(levelIndex)}
                   finishLabel={nextCloudTrack ? `Track complete — on to “${nextCloudTrack.label}” →` : 'Cloud tracks complete — on to the Wind track →'}
@@ -495,7 +513,7 @@ export default function App() {
             <ControlPanel
               scenario={scenario} onChange={applyScenario} onMoistureUpdate={onMoistureUpdate}
               units={units} windUnit={windUnit} advanced={advanced} naturalTopKm={model.stability.naturalTopM / 1000}
-              only={learning && level.controls !== 'all' ? level.controls : null} locked={learning ? level.locked : undefined}
+              only={onlyControls} locked={lockedControls}
             />
             {learning && toolkit.length > 0 && (
               <details className="mt-4 rounded-lg border border-ink-600 bg-ink-900 p-3" open={toolkit.length <= 3}>

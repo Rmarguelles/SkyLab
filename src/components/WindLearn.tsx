@@ -1,6 +1,7 @@
 /** The page for a wind-based track: mission, controls, scene and explanation. */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { explainWind } from '../explain/explainWind'
+import { awaitingSetup, currentChallenge, markChallenge } from '../learn/challenges'
 import { markComplete, nextLevelIndex, type Progress } from '../learn/progress'
 import { computeWind, type WindControlKey, type WindLevel, type WindState } from '../learn/windLevels'
 import { cToF, compassPoint, deltaCToF, deltaFToC, fToC, ktToMph, ktToMs, mphToKt, msToKt } from '../physics/units'
@@ -35,17 +36,29 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
   const level = levels[index]
   const [state, setState] = useState<WindState>(level.start)
   const [goalsDone, setGoalsDone] = useState<boolean[]>([])
+  /** Index of the challenge whose fresh situation the learner has started (challenge 1 needs none). */
+  const [started, setStarted] = useState(0)
   const [playing, setPlaying] = useState(false)
 
   const start = (i: number) => {
     setIndex(i)
     setState(levels[i].start)
     setGoalsDone([])
+    setStarted(0)
     setPlaying(false)
   }
+  /** Lay a challenge's fresh situation over the level's start. */
+  const startChallenge = (i: number) => {
+    const setup = level.goals[i]?.setup
+    if (!setup) return
+    setStarted(i)
+    setPlaying(false)
+    setState({ ...level.start, ...setup })
+  }
 
-  // Question goals show their own situation while they are the current one.
-  const currentGoal = level.goals.findIndex((_, i) => !goalsDone[i])
+  // Challenges are taken one at a time, in order. Question goals show their own situation while current.
+  const currentGoal = currentChallenge(goalsDone, level.goals.length)
+  const waiting = awaitingSetup(level.goals, currentGoal, started)
   const shown = level.goals[currentGoal < 0 ? level.goals.length - 1 : currentGoal]?.show
   const scene = shown?.scene ?? level.scene
   const viewState = useMemo(() => (shown ? { ...state, ...shown.state } : state), [state, shown])
@@ -59,10 +72,12 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
       : e
   }, [scene, result, units, windUnit, asking])
 
+  // Only the current challenge is checked against the model; once met it stays ticked.
   useEffect(() => {
-    const now = level.goals.map((g) => (g.ask ? false : g.check(result)))
-    setGoalsDone((prev) => (now.some((ok, i) => ok && !prev[i]) ? now.map((ok, i) => ok || prev[i] === true) : prev))
-  }, [level, result])
+    const goal = currentGoal >= 0 ? level.goals[currentGoal] : undefined
+    if (!goal || goal.ask || waiting) return
+    if (goal.check(result)) setGoalsDone((prev) => markChallenge(prev, currentGoal, level.goals.length))
+  }, [level, result, currentGoal, waiting])
   const complete = level.goals.every((_, i) => goalsDone[i])
   useEffect(() => {
     if (complete && !progress.completed.includes(level.id)) onProgress(markComplete(progress, level.id))
@@ -206,7 +221,8 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
           <div className="thin-scroll rounded-lg border border-ink-700 bg-ink-850 p-3 lg:sticky lg:top-3 lg:max-h-[calc(100vh-1.5rem)] lg:overflow-y-auto">
             <LevelPanel
               key={level.id} level={level} index={index} total={levels.length} goalsDone={goalsDone} units={units} windUnit={windUnit}
-              onAnswer={(i) => setGoalsDone((prev) => level.goals.map((_, k) => k === i || prev[k] === true))}
+              started={started} onStartChallenge={startChallenge}
+              onAnswer={(i) => setGoalsDone((prev) => markChallenge(prev, i, level.goals.length))}
               hasNext={index < levels.length - 1} finishLabel={finishLabel}
               onNext={() => start(index + 1)} onRestart={() => start(index)} onOpenLab={onFinish}
             />
