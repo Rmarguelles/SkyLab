@@ -193,11 +193,11 @@ export function LevelPanel({ level, index, total, goalsDone, units, windUnit = '
             <span aria-hidden="true" className="mt-px text-sky-300 transition-transform group-open:rotate-90">▸</span>
             <span>
               <span className="block text-[11px] font-semibold uppercase tracking-wider text-sky-300">Why does this happen?</span>
-              {level.why.question}
+              {say(level.why.question, units)}
             </span>
           </summary>
           <div className="mt-2 space-y-2 pl-5 text-[13px] leading-relaxed text-slate-200">
-            {level.why.answer.map((p, i) => <p key={i}>{p}</p>)}
+            {level.why.answer.map((p, i) => <p key={i}>{say(p, units)}</p>)}
           </div>
         </details>
       )}

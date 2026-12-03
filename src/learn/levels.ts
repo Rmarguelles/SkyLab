@@ -122,8 +122,8 @@ export interface Level {
 
 /** A question the learner is likely to ask while playing, and its answer. */
 export interface Why {
-  question: string
-  answer: string[]
+  question: Words
+  answer: Words[]
 }
 
 export const make = (o: Partial<Scenario>): Scenario => ({ ...DEFAULT_SCENARIO, ...o })
@@ -393,12 +393,12 @@ export const LEVELS: Level[] = [
     ],
     why: {
       question: 'Why does the cloud switch between puffy heaps and a flat sheet?',
+      // Kept simple on purpose; the full lesson, with numbers, is in “Pushed, or floating?”.
       answer: [
-        'In this level the air is pushed up to 3 km (9,800 ft), the way wind pushes air up a hillside or over a front. What decides the shape is whether the air is warmer or colder than the air around it when it reaches its cloud base.',
-        'On the way up to the cloud base, the lifted air cools fast: about 5.4 °F per 1,000 ft (10 °C per km). The air around it here is only about 3 °F colder per 1,000 ft (5.5 °C per km). So the higher the cloud base, the further the lifted air falls behind, and the colder it is than its surroundings when the cloud starts.',
-        'Small gap, low cloud base: the air starts making cloud before it has fallen far behind. From there, water condensing into droplets gives off heat (more on this in “The hidden heat”), which keeps it warmer and lighter than the air around it. It keeps rising on its own, in bubbles, and bubbles build puffy, heaped cumulus.',
-        'Big gap, high cloud base: the air has climbed a long way first and arrives colder, so heavier, than the air around it. It goes up only because it is pushed, and the whole layer is pushed up together. It turns to cloud everywhere at once: a flat, even sheet across the sky (stratus, or altostratus when the base is above about 6,600 ft, or 2 km).',
-        'On the hot morning the switch comes at a gap of about 8 °F (4 °C). On the cooler morning it takes a smaller gap, about 4 °F (2 °C): cool air carries less water vapor, so condensing it gives off less heat. You will meet this again in Shaping clouds, as stable and unstable air.',
+        'The parcel cools as it is pushed up, and it cools faster than the air around it. So the higher it has to go before it makes a cloud, the colder it is than the air around it by then.',
+        'Damp air (small gap): the parcel starts making a cloud low down, before it has had time to get much colder than the air around it. Turning water vapor into cloud droplets gives off a little heat. That makes the parcel warmer, and so lighter, than the air around it, so it keeps rising on its own, like a hot-air balloon. Many parcels bubbling up like this make puffy heaps.',
+        'Drier air (big gap): the parcel has to climb much higher before it makes a cloud, and by then it is already colder, and so heavier, than the air around it. It only goes up because it is being pushed. The push lifts the parcel and all the air like it together, like lifting a blanket, so it all turns to cloud at once: one flat sheet across the sky.',
+        'The full story, with numbers, is in Shaping clouds: “Pushed, or floating?”.',
       ],
     },
     debrief:
@@ -614,6 +614,38 @@ export const LEVELS: Level[] = [
         },
       },
     ],
+    why: {
+      question: 'Why does pushed-up air make puffy heaps on some days and a flat sheet on others?',
+      answer: [
+        byUnits(
+          'Below its cloud base, the parcel cools at the dry rate: 5.4 °F per 1,000 ft. The air around it in this level cools by only 3.6 °F per 1,000 ft. So for every 1,000 ft the parcel is pushed up before it makes a cloud, it falls about 1.8 °F further behind the air around it: colder, so heavier.',
+          'Below its cloud base, the parcel cools at the dry rate: 9.8 °C per km. The air around it in this level cools by only 6.5 °C per km. So for every kilometre the parcel is pushed up before it makes a cloud, it falls about 3.3 °C further behind the air around it: colder, so heavier.',
+        ),
+        byUnits(
+          'Once the parcel reaches its cloud base, condensing water gives off heat (see “The hidden heat”), and it cools only about 2–3 °F per 1,000 ft. Now it cools more slowly than the air around it and starts to catch up. Where it catches up and turns warmer, it no longer needs the push and takes off on its own. That height is the level of free convection.',
+          'Once the parcel reaches its cloud base, condensing water gives off heat (see “The hidden heat”), and it cools only about 4–5 °C per km. Now it cools more slowly than the air around it and starts to catch up. Where it catches up and turns warmer, it no longer needs the push and takes off on its own. That height is the level of free convection.',
+        ),
+        'So it all depends on how far behind the parcel is when it starts making a cloud, and the gap between temperature and dew point sets that:',
+        byUnits(
+          '• Dew point 77 °F (gap 9 °F): cloud base 2,100 ft, where the parcel is 2.6 °F colder than the air around it. It takes off at about 3,600 ft.',
+          '• Dew point 25 °C (gap 5 °C): cloud base 640 m, where the parcel is 1.4 °C colder than the air around it. It takes off at about 1,100 m.',
+        ),
+        byUnits(
+          '• Dew point 72 °F (gap 14 °F): base 3,300 ft, 5.2 °F colder, takes off at about 6,900 ft.',
+          '• Dew point 22 °C (gap 8 °C): base 1,010 m, 2.9 °C colder, takes off at about 2,100 m.',
+        ),
+        byUnits(
+          '• Dew point 64 °F (gap 22 °F): base 4,900 ft, 8.5 °F colder, takes off only at about 12,700 ft.',
+          '• Dew point 18 °C (gap 12 °C): base 1,510 m, 4.7 °C colder, takes off only at about 3,900 m.',
+        ),
+        byUnits(
+          '• Dew point 61 °F or drier: the parcel falls so far behind it never catches up.',
+          '• Dew point 16 °C or drier: the parcel falls so far behind it never catches up.',
+        ),
+        'A parcel that takes off rises on its own, like a bubble, and many such bubbles build puffy cumulus that can tower upward. A parcel that never takes off rises only as far as it is pushed. The push lifts the parcel and all the air like it together, so it all turns to cloud at once: a flat sheet (stratus). Stop the push and the sheet stops growing.',
+        'Two more things change where the parcel takes off. When the air around it cools faster with height (the unstable air from “Stable or unstable?”), the parcel catches up sooner. And warm air carries more water, so the parcel gives off more heat when it condenses. That is why, in “Where the cloud begins”, the switch came at a smaller gap on the cool morning.',
+      ],
+    },
     debrief:
       'Low down, the parcel was a reluctant passenger. Once inside the cloud, latent heat slowed its cooling until it became warmer than the air around it. That height is the level of free convection. Below it air must be pushed; above it, it runs away upward by itself. Moist air reached it after a short push, drier air only after a long one, and in stable air no push was ever enough. A lot of weather forecasting is working out whether anything will give that push.',
     skyTip: 'Storms often erupt along a boundary — a front, a sea-breeze line, the edge of another storm’s outflow. The boundary supplies the push; the unstable air above supplies the rest.',

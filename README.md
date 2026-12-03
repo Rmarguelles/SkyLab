@@ -86,9 +86,10 @@ are checked against what the physics model actually produces (a cloud base below
 - **Hints.** Every challenge has a "Need a hint?" button that reveals help one step
   at a time, ending with values that work.
 - **"Why does this happen?" cards.** A level can explain something the learner
-  will see while playing, such as the cloud in "Where the cloud begins" switching
-  from puffy heaps to a flat sheet as the dew point changes. The card sits
-  under the challenges and opens on a click.
+  will see while playing. The card sits under the challenges and opens on a
+  click. "Where the cloud begins" gives a simple version of why the cloud
+  switches from puffy heaps to a flat sheet as the dew point changes; the full
+  lesson, with numbers, is in "Pushed, or floating?" (Shaping clouds).
 - **"See what changed."** Moving a slider or changing a control makes the "What
   is happening, and why" box glow, with a "See what changed" tag by its heading,
   so the learner knows where to look. Where that box is below the picture

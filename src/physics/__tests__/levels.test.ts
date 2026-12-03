@@ -124,7 +124,7 @@ describe('“Where the cloud begins” explains the cloud changing shape', () =>
     expect(level.why?.answer.length).toBeGreaterThan(0)
   })
 
-  it('switches at the gaps the explanation gives: about 4 °C on the hot morning, about 2 °C on the cool one', () => {
+  it('switches at a smaller gap on the cool morning (about 2 °C) than the hot one (about 4 °C), as “Pushed, or floating?” says', () => {
     const hot = switchGap(level.start)
     const cool = switchGap(startOf(level, level.goals.findIndex((g) => g.id === 'gap')))
     expect(hot).toBeGreaterThan(3.5)
@@ -144,6 +144,55 @@ describe('“Where the cloud begins” explains the cloud changing shape', () =>
   })
 })
 
+describe('“Pushed, or floating?” explains when a pushed parcel takes off', () => {
+  const level = LEVELS.find((l) => l.id === 'push-or-float')!
+  const pushed = (dewPointC: number) => runModel({ ...level.start, dewPointC, liftMode: 'forced', liftHeightKm: 16 })
+  /** First height where the pushed parcel is warmer than the air around it (level of free convection), m. */
+  const takeOff = (dewPointC: number): number | null => {
+    const model = pushed(dewPointC)
+    for (let z = model.lclM!; z <= 16000; z += 20) if (parcelAt(model, z).virtualExcessC > 0) return z
+    return null
+  }
+
+  it('has a Why card, and the simple version in “Where the cloud begins” points to it', () => {
+    expect(level.why?.answer.length).toBeGreaterThan(0)
+    const simple = LEVELS.find((l) => l.id === 'cloud-base')!.why!
+    expect(simple.answer.map((p) => say(p, 'us')).join(' ')).toContain('Pushed, or floating?')
+  })
+
+  it('uses this level’s surrounding air: cooling 6.5 °C per km (3.6 °F per 1,000 ft)', () => {
+    expect(level.start.lapseRate).toBe(6.5)
+    expect(level.start.tempC).toBe(30)
+  })
+
+  // Dew point °C → stated cloud base (m), how much colder the parcel is there (°C) and take-off height (m).
+  it.each([
+    [25, 640, 1.4, 1100],
+    [22, 1010, 2.9, 2100],
+    [18, 1510, 4.7, 3900],
+  ])('dew point %i °C: base %i m, %f °C colder, takes off near %i m', (dp, base, behind, off) => {
+    const model = pushed(dp)
+    expect(Math.abs(model.lclM! - base)).toBeLessThan(60)
+    expect(Math.abs(-parcelAt(model, model.lclM!).virtualExcessC - behind)).toBeLessThan(0.2)
+    expect(Math.abs(takeOff(dp)! - off)).toBeLessThan(120)
+  })
+
+  it('never takes off with a dew point of 16 °C (61 °F) or drier, however high it is pushed', () => {
+    for (const dp of [16, 14, 10]) expect(takeOff(dp)).toBeNull()
+  })
+
+  it('cools about 4–5 °C per km (2–3 °F per 1,000 ft) inside the cloud', () => {
+    for (const dp of [25, 22, 18]) {
+      const model = pushed(dp)
+      for (const z of [model.lclM! + 100, takeOff(dp)!]) {
+        const rate = parcelAt(model, z).lapseRateCPerKm
+        expect(rate).toBeGreaterThan(3.6)
+        expect(rate).toBeLessThan(5.6)
+      }
+    }
+  })
+})
+
 describe('questions follow the unit setting', () => {
   // Hints and stories may give both units; a question is answered against the on-screen numbers,
   // so in °F · ft mode it must not ask in °C, kilometres or metres.
@@ -154,6 +203,7 @@ describe('questions follow the unit setting', () => {
     for (const g of level.goals) {
       if (g.ask) texts.push(g.text('us'), ...g.ask.options.map((o) => say(o, 'us')), say(g.ask.because, 'us'))
     }
+    if (level.why) texts.push(say(level.why.question, 'us'), ...level.why.answer.map((p) => say(p, 'us')))
     for (const t of texts) expect(t).not.toMatch(metricOnly)
   })
 
