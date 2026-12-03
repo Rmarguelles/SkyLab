@@ -6,6 +6,7 @@ import { markComplete, nextLevelIndex, type Progress } from '../learn/progress'
 import { computeWind, type WindControlKey, type WindLevel, type WindState } from '../learn/windLevels'
 import { cToF, compassPoint, deltaCToF, deltaFToC, fToC, ktToMph, ktToMs, mphToKt, msToKt } from '../physics/units'
 import { windUnitLabel, type UnitSystem, type WindUnit } from '../ui/format'
+import { COLUMN, PANEL } from '../ui/layout'
 import { AttentionPointer, AttentionTag, attentionBox, useAttention } from './Attention'
 import { Figures, HOT_LABEL, HOT_VALUE } from './Changed'
 import { InfoTip } from './InfoTip'
@@ -44,11 +45,15 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
   // Changing a control lights up the explanation, so the learner knows where to look.
   const attention = useAttention()
   const explainRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   // The control being adjusted, and the state from just before the learner started on it:
   // the explanation compares against it to highlight the numbers that control changes.
   const [watch, setWatch] = useState<{ source: string; state: WindState } | null>(null)
 
   const start = (i: number) => {
+    // A new level starts at the top of its intro and explanation (the columns keep their own scroll).
+    panelRef.current?.scrollTo({ top: 0 })
+    explainRef.current?.scrollTo({ top: 0 })
     setWatch(null)
     setIndex(i)
     setState(levels[i].start)
@@ -194,8 +199,8 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
   return (
     <>
       <LevelNav levels={levels} current={index} progress={progress} onSelect={start} onUnlockAll={() => onProgress({ ...progress, unlockAll: true })} />
-      <main className="grid flex-1 gap-3 p-3 lg:grid-cols-[19rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)_24rem]">
-        <div className="order-2 min-w-0 space-y-3">
+      <main className="grid flex-1 gap-3 p-3 lg:grid-cols-[19rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)_24rem] desk:min-h-0 desk:grid-rows-[minmax(0,1fr)]">
+        <div className={`order-2 min-w-0 space-y-3 ${COLUMN}`}>
           <section aria-label="Wind visualization" className="rounded-lg border border-ink-700 bg-ink-900 p-2">
             {scene === 'front' && <h3 className="px-1 pb-1.5 text-[12px] font-semibold uppercase tracking-wider text-slate-300">From the side · your boat passes through the front</h3>}
             <WindScene scene={scene} result={result} units={units} windUnit={windUnit} />
@@ -240,8 +245,8 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
           </section>
         </div>
 
-        <aside aria-label="Level and controls" className="order-first lg:order-1">
-          <div className="thin-scroll rounded-lg border border-ink-700 bg-ink-850 p-3 lg:sticky lg:top-3 lg:max-h-[calc(100vh-1.5rem)] lg:overflow-y-auto">
+        <aside aria-label="Level and controls" className="order-first lg:order-1 desk:min-h-0">
+          <div ref={panelRef} className={`thin-scroll rounded-lg border border-ink-700 bg-ink-850 p-3 lg:sticky lg:top-3 lg:max-h-[calc(100vh-1.5rem)] lg:overflow-y-auto ${PANEL}`}>
             <LevelPanel
               key={level.id} level={level} index={index} total={levels.length} goalsDone={goalsDone} units={units} windUnit={windUnit}
               started={started} onStartChallenge={startChallenge}
@@ -258,8 +263,8 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
           </div>
         </aside>
 
-        <aside aria-label="Explanation" className="order-3 lg:col-span-2 xl:col-span-1">
-          <div ref={explainRef} {...attentionBox(attention.active)} className="thin-scroll scroll-mt-3 space-y-4 rounded-lg border border-ink-700 bg-ink-850 p-4 xl:sticky xl:top-3 xl:max-h-[calc(100vh-1.5rem)] xl:overflow-y-auto">
+        <aside aria-label="Explanation" className="order-3 lg:col-span-2 xl:col-span-1 desk:min-h-0">
+          <div ref={explainRef} {...attentionBox(attention.active)} className={`thin-scroll scroll-mt-3 space-y-4 rounded-lg border border-ink-700 bg-ink-850 p-4 xl:sticky xl:top-3 xl:max-h-[calc(100vh-1.5rem)] xl:overflow-y-auto ${PANEL}`}>
             <section aria-live="polite">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">What is happening, and why</h2>

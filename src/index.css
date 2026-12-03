@@ -14,9 +14,20 @@
   --color-series-dry: #00a888;
 }
 
+/*
+ * "desk": a window wide and tall enough for the three columns to fill it. The
+ * page then stops scrolling and each column scrolls on its own. Smaller windows
+ * (phones, tablets, short laptop windows) keep the stacked, scrolling page.
+ * Keep the numbers in step with the html rule below.
+ */
+@custom-variant desk (@media (width >= 80rem) and (height >= 34rem));
+
 html, body, #root { min-height: 100%; }
 /* Keep the page width constant whether or not it scrolls, so charts never resize in a loop. */
 html { overflow-y: scroll; scrollbar-gutter: stable; }
+@media (width >= 80rem) and (height >= 34rem) {
+  html { overflow: hidden; scrollbar-gutter: auto; }
+}
 body {
   margin: 0;
   background: var(--color-ink-950);

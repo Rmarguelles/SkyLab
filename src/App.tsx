@@ -21,6 +21,7 @@ import { PRESETS } from './scenario/presets'
 import { deleteSaved, loadSaved, saveScenario } from './scenario/storage'
 import type { SavedScenario, Scenario } from './scenario/types'
 import { fmtAlt, fmtTemp, type UnitSystem, type WindUnit } from './ui/format'
+import { COLUMN, PANEL } from './ui/layout'
 
 type Mode = 'beginner' | 'advanced'
 type View = 'learn' | 'lab'
@@ -115,6 +116,7 @@ export default function App() {
   // Changing a control lights up the explanation, so the learner knows where to look.
   const attention = useAttention()
   const explainRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   // The control being adjusted, and the air and parcel height from just before the learner started on it.
   // The explanation compares against this to highlight the numbers that control changes.
   const [watch, setWatch] = useState<{ source: string; scenario: Scenario; z: number | null } | null>(null)
@@ -245,6 +247,9 @@ export default function App() {
 
   const startLevel = (index: number, list: Level[] = levels) => {
     const next = list[index]
+    // A new level starts at the top of its intro and explanation (the columns keep their own scroll).
+    panelRef.current?.scrollTo({ top: 0 })
+    explainRef.current?.scrollTo({ top: 0 })
     setLevelIndex(index)
     setGoalsDone([])
     setStarted(0)
@@ -318,7 +323,7 @@ export default function App() {
     (cloud.type === 'none' ? 'No cloud has formed.' : `${cloud.name} from ${fmtAlt(cloud.baseM, units)} to ${fmtAlt(cloud.topM, units)}.`)
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-[1800px] flex-col">
+    <div className="mx-auto flex min-h-screen max-w-[1800px] flex-col desk:h-dvh desk:min-h-0 desk:overflow-hidden">
       {/* ---------- Header ---------- */}
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-700 bg-ink-900 px-4 py-2.5">
         <div className="mr-auto">
@@ -417,12 +422,15 @@ export default function App() {
       )}
 
       {!windTrack && (
-      <main className="grid flex-1 gap-3 p-3 lg:grid-cols-[19rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)_24rem]">
+      <main className="grid flex-1 gap-3 p-3 lg:grid-cols-[19rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)_24rem] desk:min-h-0 desk:grid-rows-[minmax(0,1fr)]">
         {/* ---------- Visualization ---------- */}
-        <div className="order-1 min-w-0 space-y-3 lg:order-2">
-          <section aria-label="Atmospheric visualization" className="rounded-lg border border-ink-700 bg-ink-900 p-2">
-            <div className="relative h-[56vh] min-h-[380px] max-h-[720px]">
-              <AtmosphereCanvas model={model} cloud={cloud} parcelZM={z} units={units} windUnit={windUnit} expanded={expanded} ariaLabel={ariaLabel} hud={hud} />
+        <div className={`order-1 min-w-0 space-y-3 lg:order-2 ${COLUMN}`}>
+          <section aria-label="Atmospheric visualization" className="rounded-lg border border-ink-700 bg-ink-900 p-2 desk:flex desk:min-h-full desk:flex-col">
+            {/* On a desk-sized window the picture takes the height the playback controls leave. */}
+            <div className="relative h-[56vh] min-h-[380px] max-h-[720px] desk:h-auto desk:min-h-[240px] desk:max-h-none desk:flex-1 desk:basis-0">
+              <div className="absolute inset-0">
+                <AtmosphereCanvas model={model} cloud={cloud} parcelZM={z} units={units} windUnit={windUnit} expanded={expanded} ariaLabel={ariaLabel} hud={hud} />
+              </div>
             </div>
             {hud.has('development') && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pt-2 text-[11px] text-slate-400">
@@ -509,8 +517,8 @@ export default function App() {
         </div>
 
         {/* ---------- Controls ---------- */}
-        <aside aria-label={learning ? 'Level and controls' : 'Environmental controls'} className={`lg:order-1 ${learning ? 'order-first' : 'order-2'}`}>
-          <div className="thin-scroll rounded-lg border border-ink-700 bg-ink-850 p-3 lg:sticky lg:top-3 lg:max-h-[calc(100vh-1.5rem)] lg:overflow-y-auto">
+        <aside aria-label={learning ? 'Level and controls' : 'Environmental controls'} className={`lg:order-1 desk:min-h-0 ${learning ? 'order-first' : 'order-2'}`}>
+          <div ref={panelRef} className={`thin-scroll rounded-lg border border-ink-700 bg-ink-850 p-3 lg:sticky lg:top-3 lg:max-h-[calc(100vh-1.5rem)] lg:overflow-y-auto ${PANEL}`}>
             {learning ? (
               <>
                 <LevelPanel
@@ -600,8 +608,8 @@ export default function App() {
         </aside>
 
         {/* ---------- Explanation ---------- */}
-        <aside aria-label="Scientific explanation" className="order-3 lg:col-span-2 xl:col-span-1">
-          <div ref={explainRef} {...attentionBox(attention.active)} className="thin-scroll scroll-mt-3 rounded-lg border border-ink-700 bg-ink-850 p-4 xl:sticky xl:top-3 xl:max-h-[calc(100vh-1.5rem)] xl:overflow-y-auto">
+        <aside aria-label="Scientific explanation" className="order-3 lg:col-span-2 xl:col-span-1 desk:min-h-0">
+          <div ref={explainRef} {...attentionBox(attention.active)} className={`thin-scroll scroll-mt-3 rounded-lg border border-ink-700 bg-ink-850 p-4 xl:sticky xl:top-3 xl:max-h-[calc(100vh-1.5rem)] xl:overflow-y-auto ${PANEL}`}>
             <ExplanationPanel model={model} explanation={explanation} parcelZM={z} units={units} advanced={advanced} hud={hud} attention={attention.active} baseline={baseline} />
           </div>
           <AttentionPointer target={explainRef} active={attention.active} />
@@ -609,7 +617,7 @@ export default function App() {
       </main>
       )}
 
-      <footer className="border-t border-ink-700 px-4 py-3 text-[12px] leading-snug text-slate-400">
+      <footer className="border-t border-ink-700 px-4 py-3 text-[12px] leading-snug text-slate-400 desk:py-2">
         SkyLab is a simplified educational model. It is not a weather forecast and must not be used for navigation or safety decisions. Check official marine forecasts before sailing.
       </footer>
     </div>

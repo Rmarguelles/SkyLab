@@ -101,6 +101,12 @@ are checked against what the physics model actually produces (a cloud base below
   parcel height (the parcel's own climb does not count). Switching to another
   control starts over, so only that control's effects are marked. The marks
   fade 3 seconds after the last change.
+- **Fits the window.** When the window is at least 1280 px wide and 544 px
+  tall (CSS pixels, so browser zoom counts), the page stops scrolling: the
+  level and controls, the picture, and the explanation each fill the window's
+  height and scroll on their own, and the picture grows or shrinks to fit.
+  Smaller windows (phones, tablets, short laptop windows) keep the stacked,
+  scrolling page. The breakpoint is the `desk` variant in `src/index.css`.
 - **Recipe checklists.** Cloud-type levels list what that cloud needs, tick
   each ingredient live as the model satisfies it, and say what to change next.
 - **Question challenges.** Some challenges are answered by observation rather
