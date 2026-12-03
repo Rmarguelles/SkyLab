@@ -136,10 +136,10 @@ const pressureLevel: Level = {
     {
       id: 'aloft',
       setup: { pressureHpa: 1013 },
-      text: (u) => `Sea-level pressure is the weight of all the air above, so changing it changes the pressure at every height. Set it so the pressure around the parcel, ${fmtAlt(3000, u)} up, is between ${fmtPressure(700, u)} and ${fmtPressure(705, u)}.`,
+      text: (u) => `The slider controls sea-level pressure (down at the water), not the pressure at the parcel. Sea-level pressure is the weight of all the air above, so changing it shifts the pressure at every height, including around the parcel ${fmtAlt(3000, u)} up. Set it so the parcel’s pressure is between ${fmtPressure(700, u)} and ${fmtPressure(705, u)}. Read the parcel’s pressure in the box on the right of the screen (below the picture on a phone): the “Pressure” line under “Live numbers”.`,
       check: (c) => atTop(c) && c.zM > 2900 && c.parcel.pressureHpa >= 700 && c.parcel.pressureHpa <= 705,
       demo: { pressureHpa: 997 },
-      hints: ['Watch “Pressure” in the live calculations while you move the sea-level pressure slider.', 'A sea-level pressure of about 993–1000 hPa does it.'],
+      hints: ['Keep your eye on the “Pressure” line in the box on the right while you move the Sea-level pressure slider. Lowering the slider lowers the pressure up at the parcel too.', 'A sea-level pressure of about 993–1000 hPa does it.'],
     },
     {
       id: 'compare',
