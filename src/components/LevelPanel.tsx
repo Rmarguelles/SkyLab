@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Confetti } from './Confetti'
-import type { Quiz, Unlock, Why } from '../learn/levels'
+import { say, type Quiz, type Unlock, type Why, type Words } from '../learn/levels'
 import type { UnitSystem, WindUnit } from '../ui/format'
 
 /** What the panel needs from a level, whichever track it belongs to. */
@@ -12,7 +12,7 @@ export interface LevelCard {
   goals: Array<{
     id: string
     text: (u: UnitSystem, w: WindUnit) => string
-    ask?: { options: string[]; correct: number; because: string }
+    ask?: { options: Words[]; correct: number; because: Words }
     hints?: string[]
     /** A fresh situation the learner starts with a button. */
     setup?: object
@@ -171,12 +171,12 @@ export function LevelPanel({ level, index, total, goalsDone, units, windUnit = '
                             onClick={() => (k === g.ask!.correct ? onAnswer?.(i) : setWrong((w) => ({ ...w, [g.id]: k })))}
                             className={`block w-full rounded-md border px-2.5 py-1.5 text-left text-[13px] text-slate-100 ${isRight ? 'border-emerald-400 bg-emerald-500/20' : isWrong ? 'border-rose-400 bg-rose-500/15' : done ? 'border-ink-600 opacity-60' : 'border-ink-600 hover:bg-ink-700'}`}
                           >
-                            {isRight ? '✓ ' : isWrong ? '✗ ' : ''}{opt}
+                            {isRight ? '✓ ' : isWrong ? '✗ ' : ''}{say(opt, units)}
                           </button>
                         )
                       })}
                       {!done && wrong[g.id] !== undefined && <span className="block text-[13px] text-rose-200">Not that one. Look at the picture and the numbers again (or try it with the controls), then choose.</span>}
-                      {done && <span className="block text-[13px] leading-snug text-slate-200">{g.ask.because}</span>}
+                      {done && <span className="block text-[13px] leading-snug text-slate-200">{say(g.ask.because, units)}</span>}
                     </span>
                   )}
                   {done && i === doneCount - 1 && !complete && <span className="anim-rise mt-1 block text-[12px] font-semibold text-emerald-300">Challenge {i + 1} complete!</span>}
@@ -251,7 +251,7 @@ export function LevelPanel({ level, index, total, goalsDone, units, windUnit = '
             <p className="mt-0.5 text-[13px] leading-snug text-slate-100">{level.skyTip}</p>
           </div>
           <fieldset>
-            <legend className="text-[13.5px] font-semibold text-white">Quick check (optional): {quiz.question}</legend>
+            <legend className="text-[13.5px] font-semibold text-white">Quick check (optional): {say(quiz.question, units)}</legend>
             <div className="mt-1.5 space-y-1.5">
               {quiz.options.map((opt, i) => {
                 const chosen = answer === i
@@ -262,7 +262,7 @@ export function LevelPanel({ level, index, total, goalsDone, units, windUnit = '
                     key={i} type="button" onClick={() => setAnswer(i)} aria-pressed={chosen}
                     className={`block w-full rounded-md border px-2.5 py-1.5 text-left text-[13px] text-slate-100 ${tone}`}
                   >
-                    {answer !== null && right ? '✓ ' : chosen ? '✗ ' : ''}{opt}
+                    {answer !== null && right ? '✓ ' : chosen ? '✗ ' : ''}{say(opt, units)}
                   </button>
                 )
               })}
@@ -270,7 +270,7 @@ export function LevelPanel({ level, index, total, goalsDone, units, windUnit = '
             {answer !== null && (
               <p className="mt-1.5 text-[13px] leading-snug text-slate-100">
                 <span className="font-semibold">{answer === quiz.correct ? 'Right. ' : 'Not quite. '}</span>
-                {quiz.because}
+                {say(quiz.because, units)}
               </p>
             )}
           </fieldset>

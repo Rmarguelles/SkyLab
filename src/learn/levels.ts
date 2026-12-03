@@ -11,6 +11,12 @@ import { PRESETS } from '../scenario/presets'
 import type { Scenario } from '../scenario/types'
 import { fmtAlt, fmtPressure, fmtTemp, fmtTempDelta, type UnitSystem } from '../ui/format'
 
+/** Text that may depend on the learner's units: plain, or a function of the unit system. */
+export type Words = string | ((u: UnitSystem) => string)
+export const say = (w: Words, u: UnitSystem): string => (typeof w === 'function' ? w(u) : w)
+/** The same sentence written for °F and feet, and for °C and metres. */
+export const byUnits = (us: string, metric: string): Words => (u) => (u === 'us' ? us : metric)
+
 /** Controls a level may expose. */
 export type ControlKey =
   | 'temp' | 'moistureMode' | 'dewPoint' | 'rh' | 'pressure' | 'lapse' | 'lift' | 'liftMode'
@@ -37,7 +43,7 @@ export interface Goal {
   /** Progressively more explicit help, shown one at a time on request. */
   hints?: string[]
   /** A question goal: completed by choosing the right answer instead of by the model. */
-  ask?: { options: string[]; correct: number; because: string }
+  ask?: { options: Words[]; correct: number; because: Words }
   /**
    * A fresh situation for this challenge, laid over the level's start when the
    * learner presses Start. Without one, the challenge carries on from the
@@ -80,10 +86,10 @@ export const ALL_HUD: HudKey[] = [
 ]
 
 export interface Quiz {
-  question: string
-  options: string[]
+  question: Words
+  options: Words[]
   correct: number
-  because: string
+  because: Words
 }
 
 export interface Level {
@@ -321,7 +327,7 @@ export const LEVELS: Level[] = [
       'The amount of water never changed, yet humidity climbed from about 49% to 100% just because the air cooled, and fell again when it warmed. At the dew point the air was full, the surplus vapor condensed into droplets, and fog formed. Even desert air saturates if it is cooled to its dew point; it just has a long way to go. Fog is simply a cloud whose base is on the ground.',
     skyTip: 'When the air temperature and dew point in a forecast are within a degree or two, expect fog, mist or very low cloud — common over the Gulf when warm moist air crosses cooler water.',
     quiz: {
-      question: 'The temperature is 20 °C and the dew point is 19 °C. The air is…',
+      question: (u) => `The temperature is ${fmtTemp(20, u, 0)} and the dew point is ${fmtTemp(19, u, 0)}. The air is…`,
       options: ['nearly saturated — fog or low cloud is likely', 'very dry', 'about half full of water vapor'],
       correct: 0,
       because: 'A small gap between temperature and dew point means the air is almost full. A little more cooling and it condenses.',
@@ -431,17 +437,20 @@ export const LEVELS: Level[] = [
       },
       {
         id: 'q-rate',
-        text: () => 'Hold the parcel a few kilometres up, inside the cloud, and look at “Parcel cooling rate here” in the live calculations. About how fast is it cooling?',
+        text: (u) => `Hold the parcel about ${u === 'us' ? '10,000 ft' : '3 km'} up, inside the cloud, and read “Parcel cooling rate here” under “Live numbers” (the box on the right, or below the picture on a phone). About how fast is it cooling?`,
         check: () => false,
         demo: {},
         ask: {
           options: [
-            'About 10 °C per km (5.4 °F per 1,000 ft), the same as clear air',
-            'About 4–5 °C per km (2.2–2.7 °F per 1,000 ft), less than half as fast',
+            byUnits('About 5.4 °F per 1,000 ft, the same as clear air', 'About 10 °C per km, the same as clear air'),
+            byUnits('About 2.2–2.7 °F per 1,000 ft, less than half as fast', 'About 4–5 °C per km, less than half as fast'),
             'It is not cooling at all',
           ],
           correct: 1,
-          because: 'Below the cloud base it cooled at the dry rate, 9.8 °C per km. Inside the cloud, latent heat from condensation makes up for more than half of that.',
+          because: byUnits(
+            'Below the cloud base it cooled at the dry rate, 5.4 °F per 1,000 ft. Inside the cloud, latent heat from condensation makes up for more than half of that.',
+            'Below the cloud base it cooled at the dry rate, 9.8 °C per km. Inside the cloud, latent heat from condensation makes up for more than half of that.',
+          ),
         },
       },
       {
@@ -597,7 +606,7 @@ export const LEVELS: Level[] = [
         ask: {
           options: [
             'Yes, as soon as it is inside the cloud',
-            'Yes, once it is above about 6 km',
+            byUnits('Yes, once it is above about 20,000 ft', 'Yes, once it is above about 6 km'),
             'No: it stays heavier than its surroundings all the way up, so the cloud lasts only while something pushes',
           ],
           correct: 2,

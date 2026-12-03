@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateGoals, goalContext, LEVELS as BASE_LEVELS, type Goal, type Level } from '../../learn/levels'
+import { evaluateGoals, goalContext, LEVELS as BASE_LEVELS, say, type Goal, type Level } from '../../learn/levels'
 import { ALL_CLOUD_LEVELS as LEVELS, CLOUD_TRACKS, hudFor } from '../../learn/curriculum'
 import { CHALLENGES_PER_LEVEL, challengeStart } from '../../learn/challenges'
-import { cloudAt, runModel } from '../model'
+import { cloudAt, parcelAt, runModel } from '../model'
 import { sanitizeScenario } from '../../scenario/constraints'
 import type { Scenario } from '../../scenario/types'
 
@@ -141,6 +141,28 @@ describe('“Where the cloud begins” explains the cloud changing shape', () =>
     expect(['cumulus', 'towering-cumulus']).toContain(at(level.start.tempC - 2))
     expect(at(level.start.tempC - 12)).toBe('stratus')
     expect(at(level.start.tempC - 18)).toBe('altostratus')
+  })
+})
+
+describe('questions follow the unit setting', () => {
+  // Hints and stories may give both units; a question is answered against the on-screen numbers,
+  // so in °F · ft mode it must not ask in °C, kilometres or metres.
+  const metricOnly = /°C|\bkm\b|kilomet|metre/
+  it.each(LEVELS.map((l) => [l.title, l] as const))('%s', (_title, level) => {
+    const quiz = level.quiz
+    const texts = [say(quiz.question, 'us'), ...quiz.options.map((o) => say(o, 'us')), say(quiz.because, 'us')]
+    for (const g of level.goals) {
+      if (g.ask) texts.push(g.text('us'), ...g.ask.options.map((o) => say(o, 'us')), say(g.ask.because, 'us'))
+    }
+    for (const t of texts) expect(t).not.toMatch(metricOnly)
+  })
+
+  it('gives the right in-cloud cooling rate in “The hidden heat”: about 4–5 °C per km (2.2–2.7 °F per 1,000 ft)', () => {
+    const level = LEVELS.find((l) => l.id === 'hidden-heat')!
+    const model = runModel({ ...level.start, liftHeightKm: 5 })
+    const rate = parcelAt(model, 3000).lapseRateCPerKm
+    expect(rate).toBeGreaterThanOrEqual(4)
+    expect(rate).toBeLessThanOrEqual(5)
   })
 })
 

@@ -11,7 +11,7 @@
  */
 import { fmtAlt, fmtPressure, fmtTemp, type UnitSystem } from '../ui/format'
 import {
-  ALL_HUD, atTop, LEVELS, make, preset, SUNNY_DAY,
+  ALL_HUD, atTop, byUnits, LEVELS, make, preset, SUNNY_DAY,
   type GoalContext, type HudKey, type Ingredient, type Level, type Unlock,
 } from './levels'
 
@@ -90,7 +90,7 @@ const dewPointLevel: Level = {
     'Temperature, dew point and relative humidity are one relationship with three faces. Temperature sets how much vapor the air could hold. Dew point says how much it does hold. Relative humidity is the ratio. The same 60% needed a dew point of about 20 °C at 28 °C but 26 °C at 35 °C, and on the cool day the dew point stopped at the air temperature. Know any two and you know the third — which is why the app only ever lets you move two of them.',
   skyTip: 'Dew point is the number to watch on a forecast. On the Gulf coast a dew point above about 21 °C (70 °F) feels oppressive and means there is plenty of fuel for clouds and storms; below 13 °C (55 °F) the air is dry and the sky usually clear.',
   quiz: {
-    question: 'Morning: 20 °C with a dew point of 18 °C. Afternoon: 30 °C, dew point still 18 °C. What changed?',
+    question: (u) => `Morning: ${fmtTemp(20, u, 0)} with a dew point of ${fmtTemp(18, u, 0)}. Afternoon: ${fmtTemp(30, u, 0)}, dew point still ${fmtTemp(18, u, 0)}. What changed?`,
     options: ['The air lost water vapor', 'Relative humidity fell, but the amount of water vapor is the same', 'Relative humidity rose'],
     correct: 1,
     because: 'An unchanged dew point means the same amount of vapor. Warmer air could hold more, so it is a smaller fraction full.',
@@ -130,7 +130,10 @@ const pressureLevel: Level = {
       ask: {
         options: ['It drops a long way as pressure falls', 'It hardly moves', 'The cloud disappears in high pressure'],
         correct: 1,
-        because: 'A 40 hPa swing — as large as real weather produces — moves the cloud base by only a few tens of metres. Temperature and dew point matter far more.',
+        because: byUnits(
+          'A 40 hPa swing — as large as real weather produces — moves the cloud base by less than 100 ft. Temperature and dew point matter far more.',
+          'A 40 hPa swing — as large as real weather produces — moves the cloud base by only a few tens of metres. Temperature and dew point matter far more.',
+        ),
       },
     },
     {
@@ -344,13 +347,16 @@ const tropopauseLevel: Level = {
     },
     {
       id: 'q-limit',
-      text: () => 'With the tropopause raised above about 15 km, the storm top stopped following it. What is stopping the storm now?',
+      text: (u) => `With the tropopause raised above about ${u === 'us' ? '49,000 ft' : '15 km'}, the storm top stopped following it. What is stopping the storm now?`,
       check: () => false,
       demo: {},
       ask: {
         options: ['The tropopause, as before', 'The parcel itself: it has cooled to the temperature of its surroundings and run out of buoyancy', 'The wind blows the top off'],
         correct: 1,
-        because: 'A storm grows to the tropopause or to the height its own warmth can carry it, whichever is lower. This parcel runs out of buoyancy at about 14.7 km, so a higher tropopause makes no difference.',
+        because: byUnits(
+          'A storm grows to the tropopause or to the height its own warmth can carry it, whichever is lower. This parcel runs out of buoyancy at about 48,000 ft, so a higher tropopause makes no difference.',
+          'A storm grows to the tropopause or to the height its own warmth can carry it, whichever is lower. This parcel runs out of buoyancy at about 14.7 km, so a higher tropopause makes no difference.',
+        ),
       },
     },
     {
@@ -494,7 +500,7 @@ const fogLevel: Level = {
   debrief: 'Fog forms when the gap between temperature and dew point closes at the surface — by cooling the air (sea fog) or by adding moisture to it (steam fog) — and clears when the gap opens again, by the sun warming the air or drier air arriving.',
   skyTip: 'Check the gap before you leave the dock. Air temperature within 1–2 °C (2–4 °F) of the dew point, light wind, and water colder than the dew point: expect fog.',
   quiz: {
-    question: 'Warm, humid air with a dew point of 18 °C drifts over water at 15 °C. Expect…',
+    question: (u) => `Warm, humid air with a dew point of ${fmtTemp(18, u, 0)} drifts over water at ${fmtTemp(15, u, 0)}. Expect…`,
     options: ['clear skies', 'sea fog', 'thunderstorms'],
     correct: 1,
     because: 'The water chills the air below its dew point, so it saturates at the surface.',
