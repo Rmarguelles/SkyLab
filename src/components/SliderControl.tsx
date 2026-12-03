@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { InfoTip } from './InfoTip'
 
 interface Props {
@@ -23,11 +23,11 @@ export function SliderControl({ label, tip, value, min, max, step, unit, onChang
   const id = useId()
   const places = digits ?? (step < 1 ? Math.max(1, Math.ceil(-Math.log10(step))) : 0)
   const shown = value.toFixed(places)
+  // The typed text is kept only while the box has focus; otherwise the box shows the value.
+  // (Copying the value into the draft from an effect made every slider step a second update,
+  // and quick slider moves then tripped React's infinite-loop guard and stopped the animation.)
   const [draft, setDraft] = useState(shown)
   const [editing, setEditing] = useState(false)
-  useEffect(() => {
-    if (!editing) setDraft(shown)
-  }, [shown, editing])
 
   const commit = (text: string) => {
     const v = Number.parseFloat(text)
@@ -52,7 +52,10 @@ export function SliderControl({ label, tip, value, min, max, step, unit, onChang
             max={max}
             step={step}
             disabled={disabled}
-            onFocus={() => setEditing(true)}
+            onFocus={() => {
+              setDraft(shown)
+              setEditing(true)
+            }}
             onChange={(e) => {
               setDraft(e.target.value)
               commit(e.target.value)
