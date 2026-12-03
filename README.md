@@ -85,6 +85,10 @@ are checked against what the physics model actually produces (a cloud base below
   does.
 - **Hints.** Every challenge has a "Need a hint?" button that reveals help one step
   at a time, ending with values that work.
+- **"Why does this happen?" cards.** A level can explain something the learner
+  will see while playing, such as the cloud in "Where the cloud begins" switching
+  from puffy heaps to a flat sheet as the dew point changes. The card sits
+  under the challenges and opens on a click.
 - **Recipe checklists.** Cloud-type levels list what that cloud needs, tick
   each ingredient live as the model satisfies it, and say what to change next.
 - **Question challenges.** Some challenges are answered by observation rather

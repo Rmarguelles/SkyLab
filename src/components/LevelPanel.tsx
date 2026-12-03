@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Confetti } from './Confetti'
-import type { Quiz, Unlock } from '../learn/levels'
+import type { Quiz, Unlock, Why } from '../learn/levels'
 import type { UnitSystem, WindUnit } from '../ui/format'
 
 /** What the panel needs from a level, whichever track it belongs to. */
@@ -21,6 +21,8 @@ export interface LevelCard {
   skyTip: string
   quiz: Quiz
   unlock?: Unlock
+  /** A question the learner is likely to ask while playing, and its answer. */
+  why?: Why
 }
 
 interface Props {
@@ -184,6 +186,21 @@ export function LevelPanel({ level, index, total, goalsDone, units, windUnit = '
           })}
         </ol>
       </section>
+
+      {level.why && (
+        <details className="group rounded-lg border border-sky-400/40 bg-sky-500/5 p-3">
+          <summary className="flex cursor-pointer list-none items-start gap-2 rounded text-[13.5px] font-semibold leading-snug text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 [&::-webkit-details-marker]:hidden">
+            <span aria-hidden="true" className="mt-px text-sky-300 transition-transform group-open:rotate-90">▸</span>
+            <span>
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-sky-300">Why does this happen?</span>
+              {level.why.question}
+            </span>
+          </summary>
+          <div className="mt-2 space-y-2 pl-5 text-[13px] leading-relaxed text-slate-200">
+            {level.why.answer.map((p, i) => <p key={i}>{p}</p>)}
+          </div>
+        </details>
+      )}
 
       {recipe && (
         <section aria-live="polite" className="rounded-lg border border-sky-400/40 bg-sky-500/5 p-3">

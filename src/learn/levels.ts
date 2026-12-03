@@ -110,6 +110,14 @@ export interface Level {
   unlock?: Unlock
   /** Live checklist of what this cloud needs. */
   recipe?: Ingredient[]
+  /** Explains something the learner will see happen while playing the level, offered beside the challenges. */
+  why?: Why
+}
+
+/** A question the learner is likely to ask while playing, and its answer. */
+export interface Why {
+  question: string
+  answer: string[]
 }
 
 export const make = (o: Partial<Scenario>): Scenario => ({ ...DEFAULT_SCENARIO, ...o })
@@ -326,6 +334,7 @@ export const LEVELS: Level[] = [
     intro: [
       'Put the last two levels together. Rising air cools; cooled far enough it reaches its dew point. The height where that happens is the cloud base — which is why the bottoms of puffy clouds are flat and all line up at the same height.',
       'Dry air has a long way to climb before it is cold enough. Humid air barely has to rise at all. Change how much water vapor is in the air (the dew point) and watch the dashed condensation line move.',
+      'What sets the height is the gap: how far the air temperature is above the dew point. Rule of thumb: every °F of gap puts the cloud base about 230 ft higher (every °C, about 125 m).',
     ],
     start: make({ tempC: 28, dewPointC: 20, liftMode: 'forced', liftHeightKm: 3, lapseRate: 5.5 }),
     controls: ['dewPoint', 'lift'],
@@ -356,7 +365,7 @@ export const LEVELS: Level[] = [
       {
         id: 'gap',
         setup: { tempC: 18, dewPointC: 14 },
-        text: (u) => `A cooler, damp morning: ${fmtTemp(18, u, 0)}, dew point ${fmtTemp(14, u, 0)}. Put the cloud base at ${fmtAlt(1500, u)} again (give or take ${fmtAlt(120, u)}). Is it the dew point that matters, or the gap?`,
+        text: (u) => `A cooler, damp morning: the air is ${fmtTemp(18, u, 0)} and the dew point ${fmtTemp(14, u, 0)}. Put the cloud base at ${fmtAlt(1500, u)} again (give or take ${fmtAlt(120, u)}). Last time a dew point of about ${fmtTemp(16, u, 0)} did it. Does that same dew point work this morning, or do you need the same gap between the air temperature and the dew point?`,
         check: (c) => c.cloud.type !== 'none' && c.model.lclM !== null && Math.abs(c.model.lclM - 1500) <= 120,
         demo: { dewPointC: 6 },
         hints: [
@@ -376,8 +385,18 @@ export const LEVELS: Level[] = [
         ],
       },
     ],
+    why: {
+      question: 'Why does the cloud switch between puffy heaps and a flat sheet?',
+      answer: [
+        'In this level the air is pushed up to 3 km (9,800 ft), the way wind pushes air up a hillside or over a front. What decides the shape is whether the air is warmer or colder than the air around it when it reaches its cloud base.',
+        'On the way up to the cloud base, the lifted air cools fast: about 5.4 °F per 1,000 ft (10 °C per km). The air around it here is only about 3 °F colder per 1,000 ft (5.5 °C per km). So the higher the cloud base, the further the lifted air falls behind, and the colder it is than its surroundings when the cloud starts.',
+        'Small gap, low cloud base: the air starts making cloud before it has fallen far behind. From there, water condensing into droplets gives off heat (more on this in “The hidden heat”), which keeps it warmer and lighter than the air around it. It keeps rising on its own, in bubbles, and bubbles build puffy, heaped cumulus.',
+        'Big gap, high cloud base: the air has climbed a long way first and arrives colder, so heavier, than the air around it. It goes up only because it is pushed, and the whole layer is pushed up together. It turns to cloud everywhere at once: a flat, even sheet across the sky (stratus, or altostratus when the base is above about 6,600 ft, or 2 km).',
+        'On the hot morning the switch comes at a gap of about 8 °F (4 °C). On the cooler morning it takes a smaller gap, about 4 °F (2 °C): cool air carries less water vapor, so condensing it gives off less heat. You will meet this again in Shaping clouds, as stable and unstable air.',
+      ],
+    },
     debrief:
-      'Cloud base depends on the gap between temperature and dew point, not on either number alone: a 12 °C gap put the base near 1,500 m on a hot day and a cool one alike. A handy rule: about 125 m of height for every °C of gap (roughly 230 ft per °F). And however low the base, no cloud forms until something lifts the air that far.',
+      'Cloud base depends on the gap between temperature and dew point, not on either number alone: a 12 °C gap put the base near 1,500 m on a hot day and a cool one alike. A handy rule: about 125 m of height for every °C of gap (roughly 230 ft per °F). The gap also set the cloud’s shape: air that reached its cloud base still warmer than its surroundings bubbled up into puffy cumulus, and air that arrived colder rose only as far as it was pushed and spread into a flat sheet. And however low the base, no cloud forms until something lifts the air that far.',
     skyTip: 'Low, ragged cloud bases tell you the air near the surface is very humid. High, crisp bases tell you it is dry.',
     quiz: {
       question: 'The air warms during the afternoon while the dew point stays the same. Cloud bases will…',

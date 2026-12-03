@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { evaluateGoals, goalContext, LEVELS as BASE_LEVELS, type Goal, type Level } from '../../learn/levels'
 import { ALL_CLOUD_LEVELS as LEVELS, CLOUD_TRACKS, hudFor } from '../../learn/curriculum'
 import { CHALLENGES_PER_LEVEL, challengeStart } from '../../learn/challenges'
-import { runModel } from '../model'
+import { cloudAt, runModel } from '../model'
 import { sanitizeScenario } from '../../scenario/constraints'
 import type { Scenario } from '../../scenario/types'
 
@@ -106,6 +106,41 @@ describe('learning levels', () => {
       expect(level.quiz.correct).toBeGreaterThanOrEqual(0)
       expect(level.quiz.correct).toBeLessThan(level.quiz.options.length)
     })
+  })
+})
+
+describe('“Where the cloud begins” explains the cloud changing shape', () => {
+  const level = LEVELS.find((l) => l.id === 'cloud-base')!
+  /** The temperature–dew point gap (°C) at which the pushed-up cloud stops being buoyant and becomes a sheet. */
+  const switchGap = (s: Scenario): number => {
+    for (let gap = 0; gap <= 20; gap += 0.1) {
+      const model = runModel({ ...s, dewPointC: s.tempC - gap })
+      if (!cloudAt(model, model.targetTopM).convective) return gap
+    }
+    return Infinity
+  }
+
+  it('has a Why card', () => {
+    expect(level.why?.answer.length).toBeGreaterThan(0)
+  })
+
+  it('switches at the gaps the explanation gives: about 4 °C on the hot morning, about 2 °C on the cool one', () => {
+    const hot = switchGap(level.start)
+    const cool = switchGap(startOf(level, level.goals.findIndex((g) => g.id === 'gap')))
+    expect(hot).toBeGreaterThan(3.5)
+    expect(hot).toBeLessThan(5)
+    expect(cool).toBeGreaterThan(1.5)
+    expect(cool).toBeLessThan(3)
+  })
+
+  it('shows a puffy cloud with a small gap and a flat sheet with a big one', () => {
+    const at = (dewPointC: number) => {
+      const model = runModel({ ...level.start, dewPointC })
+      return cloudAt(model, model.targetTopM).type
+    }
+    expect(['cumulus', 'towering-cumulus']).toContain(at(level.start.tempC - 2))
+    expect(at(level.start.tempC - 12)).toBe('stratus')
+    expect(at(level.start.tempC - 18)).toBe('altostratus')
   })
 })
 
