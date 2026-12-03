@@ -89,6 +89,10 @@ are checked against what the physics model actually produces (a cloud base below
   will see while playing, such as the cloud in "Where the cloud begins" switching
   from puffy heaps to a flat sheet as the dew point changes. The card sits
   under the challenges and opens on a click.
+- **"See what changed."** Moving a slider or changing a control makes the "What
+  is happening, and why" box glow, with a "See what changed" tag by its heading,
+  so the learner knows where to look. Where that box is below the picture
+  (phones, narrower windows), a floating button scrolls to it.
 - **Recipe checklists.** Cloud-type levels list what that cloud needs, tick
   each ingredient live as the model satisfies it, and say what to change next.
 - **Question challenges.** Some challenges are answered by observation rather

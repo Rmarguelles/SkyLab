@@ -5,6 +5,7 @@ import type { ModelResult } from '../physics/model'
 import { DRY_ADIABATIC_LAPSE } from '../physics/constants'
 import { NEUTRAL_BAND_C } from '../physics/parcel'
 import { fmtAlt, fmtLapse, fmtPercent, fmtPressure, fmtTemp, fmtTempDelta, type UnitSystem } from '../ui/format'
+import { AttentionTag } from './Attention'
 import { InfoTip } from './InfoTip'
 import { Provenance, ProvenanceLegend, type ProvenanceKind } from './Provenance'
 
@@ -16,6 +17,8 @@ interface Props {
   advanced: boolean
   /** Which pieces of information have been introduced so far. */
   hud: Set<HudKey>
+  /** The learner has just changed something: point them here. */
+  attention?: boolean
 }
 
 function Row({ label, value, kind, tip, tone, badge = true }: { label: string; value: ReactNode; kind: ProvenanceKind; tip?: string; tone?: 'good' | 'warn' | 'cold'; badge?: boolean }) {
@@ -38,7 +41,7 @@ const TOPIC_NEEDS: Partial<Record<Topic, HudKey>> = {
   humidity: 'humidity', lcl: 'lcl', latent: 'cooling', freezing: 'freezing', lifting: 'development', cloud: 'cloudForm',
 }
 
-export function ExplanationPanel({ model, explanation, parcelZM, units, advanced, hud }: Props) {
+export function ExplanationPanel({ model, explanation, parcelZM, units, advanced, hud, attention = false }: Props) {
   const has = (k: HudKey): boolean => hud.has(k)
   // Trust labels appear once there is enough on screen for them to matter.
   const badge = has('development')
@@ -58,7 +61,10 @@ export function ExplanationPanel({ model, explanation, parcelZM, units, advanced
   return (
     <div className="space-y-4">
       <section aria-live="polite">
-        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">What is happening, and why</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">What is happening, and why</h2>
+          <AttentionTag active={attention} />
+        </div>
         <p className="mt-1 text-lg font-semibold leading-snug text-white">{explanation.headline}</p>
         <div className="mt-2 space-y-2.5 text-[14px] leading-relaxed text-slate-200">
           {paragraphs.map((p, i) => (

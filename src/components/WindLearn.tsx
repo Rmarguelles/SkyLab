@@ -6,6 +6,7 @@ import { markComplete, nextLevelIndex, type Progress } from '../learn/progress'
 import { computeWind, type WindControlKey, type WindLevel, type WindState } from '../learn/windLevels'
 import { cToF, compassPoint, deltaCToF, deltaFToC, fToC, ktToMph, ktToMs, mphToKt, msToKt } from '../physics/units'
 import { windUnitLabel, type UnitSystem, type WindUnit } from '../ui/format'
+import { AttentionPointer, AttentionTag, attentionBox, useAttention } from './Attention'
 import { InfoTip } from './InfoTip'
 import { LevelNav } from './LevelNav'
 import { LevelPanel } from './LevelPanel'
@@ -39,6 +40,9 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
   /** Index of the challenge whose fresh situation the learner has started (challenge 1 needs none). */
   const [started, setStarted] = useState(0)
   const [playing, setPlaying] = useState(false)
+  // Changing a control lights up the explanation, so the learner knows where to look.
+  const attention = useAttention()
+  const explainRef = useRef<HTMLDivElement>(null)
 
   const start = (i: number) => {
     setIndex(i)
@@ -117,16 +121,21 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
   const fromD = (v: number) => (us ? v / 0.5399568 : v)
   const dUnit = us ? 'nm' : 'km'
   const set = (patch: Partial<WindState>) => setState((s) => ({ ...s, ...patch }))
+  /** A change the learner made: apply it and point them at the explanation. */
+  const change = (patch: Partial<WindState>) => {
+    set(patch)
+    attention.flag()
+  }
   const tStep = us ? 1 : 0.5
 
   const control = (key: WindControlKey) => {
     switch (key) {
       case 'dpHpa':
-        return <SliderControl key={key} label="Pressure difference, High to Low" tip="How much higher the pressure is at the High than at the Low. Zero means the pressure is the same everywhere." value={state.dpHpa} min={0} max={24} step={0.5} unit="hPa" onChange={(v) => set({ dpHpa: v })} />
+        return <SliderControl key={key} label="Pressure difference, High to Low" tip="How much higher the pressure is at the High than at the Low. Zero means the pressure is the same everywhere." value={state.dpHpa} min={0} max={24} step={0.5} unit="hPa" onChange={(v) => change({ dpHpa: v })} />
       case 'distanceKm':
-        return <SliderControl key={key} label="Distance between High and Low" tip="The same pressure difference squeezed into a shorter distance is a steeper slope: the isobars are closer together." value={Math.round(toD(state.distanceKm))} min={Math.round(toD(100))} max={Math.round(toD(1000))} step={us ? 5 : 10} unit={dUnit} digits={0} onChange={(v) => set({ distanceKm: fromD(v) })} />
+        return <SliderControl key={key} label="Distance between High and Low" tip="The same pressure difference squeezed into a shorter distance is a steeper slope: the isobars are closer together." value={Math.round(toD(state.distanceKm))} min={Math.round(toD(100))} max={Math.round(toD(1000))} step={us ? 5 : 10} unit={dUnit} digits={0} onChange={(v) => change({ distanceKm: fromD(v) })} />
       case 'lowBearingDeg':
-        return <SliderControl key={key} label="Direction from your boat to the Low" tip="Compass bearing of the low-pressure centre as seen from the boat. 0° is north, 90° east, 180° south, 270° west." value={state.lowBearingDeg} min={0} max={355} step={5} unit="°" digits={0} note={`The Low is to your ${compassPoint(state.lowBearingDeg)}.`} onChange={(v) => set({ lowBearingDeg: v })} />
+        return <SliderControl key={key} label="Direction from your boat to the Low" tip="Compass bearing of the low-pressure centre as seen from the boat. 0° is north, 90° east, 180° south, 270° west." value={state.lowBearingDeg} min={0} max={355} step={5} unit="°" digits={0} note={`The Low is to your ${compassPoint(state.lowBearingDeg)}.`} onChange={(v) => change({ lowBearingDeg: v })} />
       case 'surface':
         return (
           <div key={key}>
@@ -136,7 +145,7 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
             </div>
             <div className="grid grid-cols-2 gap-1 rounded-md bg-ink-900 p-1 text-[13px]" role="radiogroup" aria-label="Surface">
               {(['sea', 'land'] as const).map((v) => (
-                <button key={v} type="button" role="radio" aria-checked={state.surface === v} onClick={() => set({ surface: v })}
+                <button key={v} type="button" role="radio" aria-checked={state.surface === v} onClick={() => change({ surface: v })}
                   className={`rounded px-2 py-1 ${state.surface === v ? 'bg-sky-600 font-semibold text-white' : 'text-slate-300 hover:bg-ink-700'}`}>
                   {v === 'sea' ? 'Open water' : 'Land'}
                 </button>
@@ -145,23 +154,23 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
           </div>
         )
       case 'landTempC':
-        return <SliderControl key={key} label="Land temperature" tip="Temperature of the air over the land. Land heats quickly in sunshine and cools quickly at night." value={toT(state.landTempC)} min={toT(10)} max={toT(42)} step={tStep} unit={tUnit} onChange={(v) => set({ landTempC: fromT(v) })} />
+        return <SliderControl key={key} label="Land temperature" tip="Temperature of the air over the land. Land heats quickly in sunshine and cools quickly at night." value={toT(state.landTempC)} min={toT(10)} max={toT(42)} step={tStep} unit={tUnit} onChange={(v) => change({ landTempC: fromT(v) })} />
       case 'seaTempC':
-        return <SliderControl key={key} label="Sea temperature" tip="Temperature of the air over the water. The sea changes temperature very slowly, hardly at all between day and night." value={toT(state.seaTempC)} min={toT(10)} max={toT(32)} step={tStep} unit={tUnit} onChange={(v) => set({ seaTempC: fromT(v) })} />
+        return <SliderControl key={key} label="Sea temperature" tip="Temperature of the air over the water. The sea changes temperature very slowly, hardly at all between day and night." value={toT(state.seaTempC)} min={toT(10)} max={toT(32)} step={tStep} unit={tUnit} onChange={(v) => change({ seaTempC: fromT(v) })} />
       case 'gradientOnshoreKt':
-        return <SliderControl key={key} label="Large-scale wind" tip="The wind from the wider weather pattern, measured along the onshore direction. Positive blows from sea to land; negative blows offshore, against a sea breeze." value={Math.round(toW(state.gradientOnshoreKt))} min={Math.round(toW(-25))} max={Math.round(toW(25))} step={1} unit={windUnitLabel[windUnit]} digits={0} note={Math.abs(state.gradientOnshoreKt) < 0.5 ? 'Calm.' : state.gradientOnshoreKt > 0 ? 'Onshore (sea to land).' : 'Offshore (land to sea).'} onChange={(v) => set({ gradientOnshoreKt: fromW(v) })} />
+        return <SliderControl key={key} label="Large-scale wind" tip="The wind from the wider weather pattern, measured along the onshore direction. Positive blows from sea to land; negative blows offshore, against a sea breeze." value={Math.round(toW(state.gradientOnshoreKt))} min={Math.round(toW(-25))} max={Math.round(toW(25))} step={1} unit={windUnitLabel[windUnit]} digits={0} note={Math.abs(state.gradientOnshoreKt) < 0.5 ? 'Calm.' : state.gradientOnshoreKt > 0 ? 'Onshore (sea to land).' : 'Offshore (land to sea).'} onChange={(v) => change({ gradientOnshoreKt: fromW(v) })} />
       case 'dewPointC':
-        return <SliderControl key={key} label="Dew point over the land" tip="How much water vapor is in the air. A higher dew point means a lower cloud base." value={toT(state.dewPointC)} min={toT(0)} max={toT(Math.min(28, state.landTempC))} step={tStep} unit={tUnit} onChange={(v) => set({ dewPointC: Math.min(fromT(v), state.landTempC) })} />
+        return <SliderControl key={key} label="Dew point over the land" tip="How much water vapor is in the air. A higher dew point means a lower cloud base." value={toT(state.dewPointC)} min={toT(0)} max={toT(Math.min(28, state.landTempC))} step={tStep} unit={tUnit} onChange={(v) => change({ dewPointC: Math.min(fromT(v), state.landTempC) })} />
       case 'frontStrength':
-        return <SliderControl key={key} label="Strength of the front" tip="How sharp the contrast is between the two air masses. Stronger fronts bring a deeper pressure trough, more wind and a bigger temperature drop. Illustrative scale from 1 to 3." value={state.frontStrength} min={1} max={3} step={0.5} unit="" onChange={(v) => set({ frontStrength: v })} />
+        return <SliderControl key={key} label="Strength of the front" tip="How sharp the contrast is between the two air masses. Stronger fronts bring a deeper pressure trough, more wind and a bigger temperature drop. Illustrative scale from 1 to 3." value={state.frontStrength} min={1} max={3} step={0.5} unit="" onChange={(v) => change({ frontStrength: v })} />
       case 'coldPoolC':
-        return <SliderControl key={key} label="How much colder the outflow is" tip="Rain evaporating into the downdraft chills it. The colder it is compared with the surrounding air, the heavier it is and the faster it spreads." value={toDT(state.coldPoolC)} min={toDT(2)} max={toDT(15)} step={us ? 1 : 0.5} unit={tUnit} onChange={(v) => set({ coldPoolC: fromDT(v) })} />
+        return <SliderControl key={key} label="How much colder the outflow is" tip="Rain evaporating into the downdraft chills it. The colder it is compared with the surrounding air, the heavier it is and the faster it spreads." value={toDT(state.coldPoolC)} min={toDT(2)} max={toDT(15)} step={us ? 1 : 0.5} unit={tUnit} onChange={(v) => change({ coldPoolC: fromDT(v) })} />
       case 'stormDistanceKm':
-        return <SliderControl key={key} label="Distance to the storm" tip="How far the thunderstorm is from your boat." value={toD(state.stormDistanceKm)} min={toD(2)} max={toD(20)} step={0.5} unit={dUnit} onChange={(v) => set({ stormDistanceKm: fromD(v) })} />
+        return <SliderControl key={key} label="Distance to the storm" tip="How far the thunderstorm is from your boat." value={toD(state.stormDistanceKm)} min={toD(2)} max={toD(20)} step={0.5} unit={dUnit} onChange={(v) => change({ stormDistanceKm: fromD(v) })} />
       case 'airTempC':
-        return <SliderControl key={key} label="Surface air temperature" tip="Temperature of the air the storm grows in." value={toT(state.airTempC)} min={toT(15)} max={toT(42)} step={tStep} unit={tUnit} onChange={(v) => set({ airTempC: fromT(v), airDewC: Math.min(state.airDewC, fromT(v)) })} />
+        return <SliderControl key={key} label="Surface air temperature" tip="Temperature of the air the storm grows in." value={toT(state.airTempC)} min={toT(15)} max={toT(42)} step={tStep} unit={tUnit} onChange={(v) => change({ airTempC: fromT(v), airDewC: Math.min(state.airDewC, fromT(v)) })} />
       case 'airDewC':
-        return <SliderControl key={key} label="Surface dew point" tip="Moisture in the air the storm grows in. The gap between temperature and dew point sets the cloud base and how much rain can evaporate below it." value={toT(state.airDewC)} min={toT(0)} max={toT(state.airTempC)} step={tStep} unit={tUnit} onChange={(v) => set({ airDewC: Math.min(fromT(v), state.airTempC) })} />
+        return <SliderControl key={key} label="Surface dew point" tip="Moisture in the air the storm grows in. The gap between temperature and dew point sets the cloud base and how much rain can evaporate below it." value={toT(state.airDewC)} min={toT(0)} max={toT(state.airTempC)} step={tStep} unit={tUnit} onChange={(v) => change({ airDewC: Math.min(fromT(v), state.airTempC) })} />
       default:
         return null
     }
@@ -210,7 +219,7 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
                 <button type="button" className="rounded-md border border-ink-600 bg-ink-800 px-3 py-1.5 text-[13px] text-slate-100 hover:bg-ink-700" onClick={() => { setPlaying(false); set({ [timeKey]: time.min } as Partial<WindState>) }}>⏮ Restart</button>
                 <label htmlFor="wind-time" className="text-[13px] text-slate-300">{time.label}</label>
                 <input id="wind-time" type="range" className="min-w-[8rem] flex-1" min={time.min} max={time.max} step={time.step} value={state[timeKey] as number}
-                  onChange={(e) => { setPlaying(false); set({ [timeKey]: Number(e.target.value) } as Partial<WindState>) }} />
+                  onChange={(e) => { setPlaying(false); change({ [timeKey]: Number(e.target.value) } as Partial<WindState>) }} />
                 <span className="w-20 text-right text-[13px] font-semibold tabular-nums text-white">{(state[timeKey] as number).toFixed(1)} {time.unit}</span>
               </div>
             )}
@@ -236,9 +245,12 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
         </aside>
 
         <aside aria-label="Explanation" className="order-3 lg:col-span-2 xl:col-span-1">
-          <div className="thin-scroll space-y-4 rounded-lg border border-ink-700 bg-ink-850 p-4 xl:sticky xl:top-3 xl:max-h-[calc(100vh-1.5rem)] xl:overflow-y-auto">
+          <div ref={explainRef} {...attentionBox(attention.active)} className="thin-scroll scroll-mt-3 space-y-4 rounded-lg border border-ink-700 bg-ink-850 p-4 xl:sticky xl:top-3 xl:max-h-[calc(100vh-1.5rem)] xl:overflow-y-auto">
             <section aria-live="polite">
-              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">What is happening, and why</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">What is happening, and why</h2>
+                <AttentionTag active={attention.active} />
+              </div>
               <p className="mt-1 text-lg font-semibold leading-snug text-white">{explanation.headline}</p>
               <div className="mt-2 space-y-2.5 text-[14px] leading-relaxed text-slate-200">
                 {explanation.paragraphs.map((p, i) => <p key={i}>{p}</p>)}
@@ -262,6 +274,7 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
               <span className="font-semibold text-slate-100">Limits of this picture. </span>{explanation.caveat}
             </p>
           </div>
+          <AttentionPointer target={explainRef} active={attention.active} />
         </aside>
       </main>
     </>

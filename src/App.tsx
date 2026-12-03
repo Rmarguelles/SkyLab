@@ -4,6 +4,7 @@ import { ControlPanel } from './components/ControlPanel'
 import { ExplanationPanel } from './components/ExplanationPanel'
 import { InfoTip } from './components/InfoTip'
 import { LevelNav } from './components/LevelNav'
+import { AttentionPointer, attentionBox, useAttention } from './components/Attention'
 import { LevelPanel } from './components/LevelPanel'
 import { WindLearn } from './components/WindLearn'
 import { ProfileCharts } from './components/ProfileCharts'
@@ -111,6 +112,9 @@ export default function App() {
   const [saved, setSaved] = useState<SavedScenario[]>(() => loadSaved())
   const [saveName, setSaveName] = useState('')
   const [confirmingReset, setConfirmingReset] = useState(false)
+  // Changing a control lights up the explanation, so the learner knows where to look.
+  const attention = useAttention()
+  const explainRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     try {
@@ -195,6 +199,7 @@ export default function App() {
     }
     setScenario(next)
     setPresetId('')
+    attention.flag()
   }
 
   const onMoistureUpdate = (update: MoistureUpdate) => {
@@ -208,6 +213,7 @@ export default function App() {
     )
     setScenario(update.scenario)
     setPresetId('')
+    attention.flag()
   }
 
   const loadScenario = (next: Scenario, id = '') => {
@@ -440,7 +446,7 @@ export default function App() {
                 <label htmlFor="scrub" className="shrink-0 text-[13px] text-slate-300">Parcel altitude</label>
                 <input
                   id="scrub" type="range" min={0} max={Math.max(1, targetTopM)} step={10} value={z} disabled={!canMove}
-                  onChange={(e) => { setPlaying(false); setParcelZM(Number(e.target.value)) }}
+                  onChange={(e) => { setPlaying(false); setParcelZM(Number(e.target.value)); attention.flag() }}
                 />
                 <span className="w-24 shrink-0 text-right text-[13px] font-semibold tabular-nums text-white">{fmtAlt(z, units)}</span>
               </div>
@@ -576,9 +582,10 @@ export default function App() {
 
         {/* ---------- Explanation ---------- */}
         <aside aria-label="Scientific explanation" className="order-3 lg:col-span-2 xl:col-span-1">
-          <div className="thin-scroll rounded-lg border border-ink-700 bg-ink-850 p-4 xl:sticky xl:top-3 xl:max-h-[calc(100vh-1.5rem)] xl:overflow-y-auto">
-            <ExplanationPanel model={model} explanation={explanation} parcelZM={z} units={units} advanced={advanced} hud={hud} />
+          <div ref={explainRef} {...attentionBox(attention.active)} className="thin-scroll scroll-mt-3 rounded-lg border border-ink-700 bg-ink-850 p-4 xl:sticky xl:top-3 xl:max-h-[calc(100vh-1.5rem)] xl:overflow-y-auto">
+            <ExplanationPanel model={model} explanation={explanation} parcelZM={z} units={units} advanced={advanced} hud={hud} attention={attention.active} />
           </div>
+          <AttentionPointer target={explainRef} active={attention.active} />
         </aside>
       </main>
       )}

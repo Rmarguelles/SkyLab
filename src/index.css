@@ -89,3 +89,17 @@ button:not(:disabled):active { transform: scale(0.96); }
   .anim-bob, .anim-float, .anim-waves, .anim-spin, .anim-sway, .anim-twinkle, .anim-flow, .anim-rain, .anim-pop, .anim-rise { animation: none; }
   button { transition: none; }
 }
+
+/* ---------- Pointing at the explanation after a change (components/Attention.tsx) ---------- */
+[data-attention] { transition: border-color 0.35s ease, box-shadow 0.35s ease; }
+[data-attention="on"] {
+  border-color: #7cc0ff;
+  box-shadow: 0 0 0 2px rgb(124 192 255 / 0.55), 0 0 26px 2px rgb(56 152 255 / 0.35);
+}
+@keyframes attention-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgb(124 192 255 / 0.5), 0 0 18px 0 rgb(56 152 255 / 0.25); }
+  50% { box-shadow: 0 0 0 3px rgb(124 192 255 / 0.85), 0 0 34px 4px rgb(56 152 255 / 0.45); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-attention="on"] { animation: attention-pulse 1.2s ease-in-out infinite; }
+}
