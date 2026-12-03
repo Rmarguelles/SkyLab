@@ -226,7 +226,7 @@ export const BASICS: Level[] = [
     reveals: ['lcl', 'cloudForm'],
     hints: [
       ['Raise the dew point. The dashed white line is the cloud base; watch it come down.', 'You need the dew point within about 4 °C (7 °F) of the temperature.'],
-      ['Lower the dew point to open up the gap.', 'A gap of 16 °C (29 °F) or more puts the base above 2 km. If the cloud vanishes, the parcel is not being lifted high enough: raise “Parcel lifting height”.'],
+      ['Lower the dew point to open up the gap between it and the temperature.', 'A dew point 16 °C (29 °F) or more below the temperature puts the base above 2 km. If the cloud vanishes, the parcel is not being lifted high enough: raise “Parcel lifting height”.'],
     ],
     unlock: {
       kind: 'tool',
@@ -240,7 +240,7 @@ export const BASICS: Level[] = [
     reveals: ['cooling', 'graph', 'compare'],
     hints: [
       ['Raise “Parcel lifting height” until the parcel passes the dashed cloud-base line, at about 750 m (2,500 ft).'],
-      ['Keep lifting. On the graph, the orange line (your parcel) pulls away from the dashed green line (the dry twin).', 'The gap reaches 10 °C (18 °F) at roughly 3 km (10,000 ft).'],
+      ['Keep lifting. On the graph, the orange line (your parcel) pulls away from the dashed green line (the dry twin).', 'The difference reaches 10 °C (18 °F) at roughly 3 km (10,000 ft).'],
     ],
     unlock: {
       kind: 'tool',
@@ -258,7 +258,7 @@ const moistureAloftLevel: Level = {
   concept: 'Whether a trapped cloud stays as separate puffs or spreads into a sheet depends on how humid the air around it is.',
   intro: [
     'Until now the only moisture you set was at the surface. But the air higher up has its own humidity, and you cannot tell what it is from the ground.',
-    'It matters when a cloud is stopped by a lid. The cloud tries to spread sideways into the surrounding air. If that air is dry, the edges evaporate and you keep separate cumulus with blue gaps. If it is moist, the cloud survives, spreads, and merges into a lumpy sheet: stratocumulus.',
+    'It matters when a cloud is stopped by a lid. The cloud tries to spread sideways into the surrounding air. If that air is dry, the edges evaporate and you keep separate cumulus with blue sky between them. If it is moist, the cloud survives, spreads, and merges into a lumpy sheet: stratocumulus.',
     'This parcel is already trapped under an inversion. Change only the humidity of the air around the cloud.',
   ],
   start: make({ ...preset('stratocumulus'), rhLow: 60 }),
@@ -446,14 +446,14 @@ const fogLevel: Level = {
   title: 'Fog',
   concept: 'Fog is a cloud whose base is on the ground. It needs no lifting at all — only air cooled to its dew point at the surface.',
   intro: [
-    'Recipe: get the surface air temperature down to its dew point, or its dew point up to its temperature. Either way the gap closes and the air saturates where it sits.',
+    'Recipe: get the surface air temperature down to its dew point, or its dew point up to its temperature. Either way the gap between them closes and the air saturates where it sits.',
     'On the Gulf coast the common kind is sea fog: warm, humid air drifting over cooler water and being chilled from below.',
   ],
   start: make({ tempC: 17, dewPointC: 15, liftMode: 'forced', liftHeightKm: 0, lapseRate: 4, rhLow: 70 }),
   controls: ['temp', 'dewPoint'],
   locked: ['rh'],
   recipe: [
-    { label: 'Temperature and dew point are equal (relative humidity 100%)', ok: (c) => c.model.surfaceRh >= 99.5, tip: 'Close the gap: cool the air, add moisture, or both, until relative humidity reads 100%.' },
+    { label: 'Temperature and dew point are equal (relative humidity 100%)', ok: (c) => c.model.surfaceRh >= 99.5, tip: 'Close the gap between them: cool the air, add moisture, or both, until relative humidity reads 100%.' },
   ],
   goals: [
     {
@@ -498,7 +498,7 @@ const fogLevel: Level = {
     },
   ],
   debrief: 'Fog forms when the gap between temperature and dew point closes at the surface — by cooling the air (sea fog) or by adding moisture to it (steam fog) — and clears when the gap opens again, by the sun warming the air or drier air arriving.',
-  skyTip: 'Check the gap before you leave the dock. Air temperature within 1–2 °C (2–4 °F) of the dew point, light wind, and water colder than the dew point: expect fog.',
+  skyTip: 'Check the gap between temperature and dew point before you leave the dock. Air temperature within 1–2 °C (2–4 °F) of the dew point, light wind, and water colder than the dew point: expect fog.',
   quiz: {
     question: (u) => `Warm, humid air with a dew point of ${fmtTemp(18, u, 0)} drifts over water at ${fmtTemp(15, u, 0)}. Expect…`,
     options: ['clear skies', 'sea fog', 'thunderstorms'],
@@ -717,7 +717,7 @@ const stratocumulusLevel: Level = {
     },
   ],
   debrief: 'Stratocumulus is two ideas stacked: convection underneath, a lid on top. The lumps are the tops of thermals; the sheet is what happens when they cannot go up and the air is too humid for them to evaporate. Every ingredient counted: a weak or high lid let the cloud tower, dry air broke it into puffs, and without thermals there was nothing to spread.',
-  skyTip: 'A low, grey-and-white lumpy sheet, often with brighter gaps, means moist air trapped under an inversion. It is common over cool water and behind fronts. It rarely gives more than a spit of drizzle, but it can last all day.',
+  skyTip: 'A low, grey-and-white lumpy sheet, often with brighter breaks, means moist air trapped under an inversion. It is common over cool water and behind fronts. It rarely gives more than a spit of drizzle, but it can last all day.',
   quiz: {
     question: 'What turns a field of small cumulus into a sheet of stratocumulus?',
     options: ['Stronger surface heating', 'A lid close above them, with moist air at that level', 'Lower sea-level pressure'],

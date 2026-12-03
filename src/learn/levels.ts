@@ -364,7 +364,7 @@ export const LEVELS: Level[] = [
         check: (c) => c.cloud.type !== 'none' && c.model.lclM !== null && Math.abs(c.model.lclM - 1500) <= 120,
         demo: { dewPointC: 16 },
         hints: [
-          'About 125 m of height per °C of gap (230 ft per °F). 1,500 m (4,900 ft) needs a gap of about 12 °C (22 °F).',
+          'Each °C between the temperature and the dew point puts the cloud base about 125 m higher (each °F, about 230 ft). 1,500 m (4,900 ft) needs the dew point about 12 °C (22 °F) below the temperature.',
           'With the air at 82 °F (28 °C), set the dew point near 61 °F (16 °C).',
         ],
       },
@@ -396,8 +396,8 @@ export const LEVELS: Level[] = [
       // Kept simple on purpose; the full lesson, with numbers, is in “Pushed, or floating?”.
       answer: [
         'The parcel cools as it is pushed up, and it cools faster than the air around it. So the higher it has to go before it makes a cloud, the colder it is than the air around it by then.',
-        'Damp air (small gap): the parcel starts making a cloud low down, before it has had time to get much colder than the air around it. Turning water vapor into cloud droplets gives off a little heat. That makes the parcel warmer, and so lighter, than the air around it, so it keeps rising on its own, like a hot-air balloon. Many parcels bubbling up like this make puffy heaps.',
-        'Drier air (big gap): the parcel has to climb much higher before it makes a cloud, and by then it is already colder, and so heavier, than the air around it. It only goes up because it is being pushed. The push lifts the parcel and all the air like it together, like lifting a blanket, so it all turns to cloud at once: one flat sheet across the sky.',
+        'Damp air, with the temperature close to the dew point: the parcel starts making a cloud low down, before it has had time to get much colder than the air around it. Turning water vapor into cloud droplets gives off a little heat. That makes the parcel warmer, and so lighter, than the air around it, so it keeps rising on its own, like a hot-air balloon. Many parcels bubbling up like this make puffy heaps.',
+        'Drier air, with the temperature well above the dew point: the parcel has to climb much higher before it makes a cloud, and by then it is already colder, and so heavier, than the air around it. It only goes up because it is being pushed. The push lifts the parcel and all the air like it together, like lifting a blanket, so it all turns to cloud at once: one flat sheet across the sky.',
         'The full story, with numbers, is in Shaping clouds: “Pushed, or floating?”.',
       ],
     },
@@ -625,25 +625,28 @@ export const LEVELS: Level[] = [
           'Once the parcel reaches its cloud base, condensing water gives off heat (see “The hidden heat”), and it cools only about 2–3 °F per 1,000 ft. Now it cools more slowly than the air around it and starts to catch up. Where it catches up and turns warmer, it no longer needs the push and takes off on its own. That height is the level of free convection.',
           'Once the parcel reaches its cloud base, condensing water gives off heat (see “The hidden heat”), and it cools only about 4–5 °C per km. Now it cools more slowly than the air around it and starts to catch up. Where it catches up and turns warmer, it no longer needs the push and takes off on its own. That height is the level of free convection.',
         ),
-        'So it all depends on how far behind the parcel is when it starts making a cloud, and the gap between temperature and dew point sets that:',
         byUnits(
-          '• Dew point 77 °F (gap 9 °F): cloud base 2,100 ft, where the parcel is 2.6 °F colder than the air around it. It takes off at about 3,600 ft.',
-          '• Dew point 25 °C (gap 5 °C): cloud base 640 m, where the parcel is 1.4 °C colder than the air around it. It takes off at about 1,100 m.',
+          'So it all depends on how far behind the parcel is when it starts making a cloud. That is set by how far the dew point is below the air temperature (86 °F here):',
+          'So it all depends on how far behind the parcel is when it starts making a cloud. That is set by how far the dew point is below the air temperature (30 °C here):',
         ),
         byUnits(
-          '• Dew point 72 °F (gap 14 °F): base 3,300 ft, 5.2 °F colder, takes off at about 6,900 ft.',
-          '• Dew point 22 °C (gap 8 °C): base 1,010 m, 2.9 °C colder, takes off at about 2,100 m.',
+          '• Dew point 77 °F, 9 °F below the air: cloud base 2,100 ft, where the parcel is 2.6 °F colder than the air around it. It takes off at about 3,600 ft.',
+          '• Dew point 25 °C, 5 °C below the air: cloud base 640 m, where the parcel is 1.4 °C colder than the air around it. It takes off at about 1,100 m.',
         ),
         byUnits(
-          '• Dew point 64 °F (gap 22 °F): base 4,900 ft, 8.5 °F colder, takes off only at about 12,700 ft.',
-          '• Dew point 18 °C (gap 12 °C): base 1,510 m, 4.7 °C colder, takes off only at about 3,900 m.',
+          '• Dew point 72 °F, 14 °F below the air: base 3,300 ft, 5.2 °F colder, takes off at about 6,900 ft.',
+          '• Dew point 22 °C, 8 °C below the air: base 1,010 m, 2.9 °C colder, takes off at about 2,100 m.',
         ),
         byUnits(
-          '• Dew point 61 °F or drier: the parcel falls so far behind it never catches up.',
-          '• Dew point 16 °C or drier: the parcel falls so far behind it never catches up.',
+          '• Dew point 64 °F, 22 °F below the air: base 4,900 ft, 8.5 °F colder, takes off only at about 12,700 ft.',
+          '• Dew point 18 °C, 12 °C below the air: base 1,510 m, 4.7 °C colder, takes off only at about 3,900 m.',
+        ),
+        byUnits(
+          '• Dew point 61 °F or lower: the parcel falls so far behind it never catches up.',
+          '• Dew point 16 °C or lower: the parcel falls so far behind it never catches up.',
         ),
         'A parcel that takes off rises on its own, like a bubble, and many such bubbles build puffy cumulus that can tower upward. A parcel that never takes off rises only as far as it is pushed. The push lifts the parcel and all the air like it together, so it all turns to cloud at once: a flat sheet (stratus). Stop the push and the sheet stops growing.',
-        'Two more things change where the parcel takes off. When the air around it cools faster with height (the unstable air from “Stable or unstable?”), the parcel catches up sooner. And warm air carries more water, so the parcel gives off more heat when it condenses. That is why, in “Where the cloud begins”, the switch came at a smaller gap on the cool morning.',
+        'Two more things change where the parcel takes off. When the air around it cools faster with height (the unstable air from “Stable or unstable?”), the parcel catches up sooner. And warm air carries more water, so the parcel gives off more heat when it condenses. That is why, in “Where the cloud begins”, the switch from heaps to a sheet came with the dew point closer to the temperature on the cool morning.',
       ],
     },
     debrief:
