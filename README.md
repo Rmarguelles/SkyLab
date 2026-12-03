@@ -94,6 +94,13 @@ are checked against what the physics model actually produces (a cloud base below
   is happening, and why" box glow, with a "See what changed" tag by its heading,
   so the learner knows where to look. Where that box is below the picture
   (phones, narrower windows), a floating button scrolls to it.
+- **Highlighted numbers.** While a control is being adjusted, every read-out
+  and every number in the explanation that it changes turns amber, so the
+  learner can see what that control is connected to. The comparison is with
+  how the box read just before they started on that control, at the same
+  parcel height (the parcel's own climb does not count). Switching to another
+  control starts over, so only that control's effects are marked. The marks
+  fade 3 seconds after the last change.
 - **Recipe checklists.** Cloud-type levels list what that cloud needs, tick
   each ingredient live as the model satisfies it, and say what to change next.
 - **Question challenges.** Some challenges are answered by observation rather

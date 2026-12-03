@@ -115,6 +115,9 @@ export default function App() {
   // Changing a control lights up the explanation, so the learner knows where to look.
   const attention = useAttention()
   const explainRef = useRef<HTMLDivElement>(null)
+  // The control being adjusted, and the air and parcel height from just before the learner started on it.
+  // The explanation compares against this to highlight the numbers that control changes.
+  const [watch, setWatch] = useState<{ source: string; scenario: Scenario; z: number | null } | null>(null)
 
   useEffect(() => {
     try {
@@ -164,6 +167,13 @@ export default function App() {
   // What is on screen grows level by level; the Free Lab shows everything.
   const hud = useMemo(() => (learning ? hudFor(level.id) : FULL_HUD), [learning, level])
   const explanation = useMemo(() => buildExplanation(model, z, units, hud.has('humidity')), [model, z, units, hud])
+  // How the explanation read before the current adjustment, at the same parcel height (unless the control moves the parcel).
+  const watchModel = useMemo(() => (watch ? runModel(watch.scenario) : null), [watch])
+  const baseline = useMemo(() => {
+    if (!attention.active || !watch || !watchModel) return undefined
+    const bz = Math.min(watch.z ?? z, watchModel.targetTopM)
+    return { model: watchModel, explanation: buildExplanation(watchModel, bz, units, hud.has('humidity')), parcelZM: bz }
+  }, [attention.active, watch, watchModel, z, units, hud])
   // ---- Learn mode: challenges are taken one at a time, in order ----
   const challenge = learning ? currentChallenge(goalsDone, level.goals.length) : -1
   const goal = challenge >= 0 ? level.goals[challenge] : undefined
@@ -191,18 +201,27 @@ export default function App() {
     saveProgress(next)
   }, [levelComplete, level, progress])
 
+  /** The learner changed something with `source`: start a comparison if it is a different control, and point at the explanation. */
+  const noteChange = (source: string, movesParcel: boolean) => {
+    if (!attention.active || watch?.source !== source) setWatch({ source, scenario, z: movesParcel ? z : null })
+    attention.flag()
+  }
+
   const applyScenario = (next: Scenario) => {
+    const moved = (Object.keys(next) as Array<keyof Scenario>).filter((k) => next[k] !== scenario[k])
+    const carries = next.liftMode === 'forced' && scenario.liftMode === 'forced' && next.liftHeightKm !== scenario.liftHeightKm
+    noteChange(moved.sort().join(','), carries)
     // Moving the lifting-height slider carries the parcel with it.
-    if (next.liftMode === 'forced' && scenario.liftMode === 'forced' && next.liftHeightKm !== scenario.liftHeightKm) {
+    if (carries) {
       setPlaying(false)
       setParcelZM(next.liftHeightKm * 1000)
     }
     setScenario(next)
     setPresetId('')
-    attention.flag()
   }
 
-  const onMoistureUpdate = (update: MoistureUpdate) => {
+  const onMoistureUpdate = (update: MoistureUpdate, source: string) => {
+    noteChange(source, false)
     const cooledToSaturation = update.saturated && update.scenario.tempC < scenario.tempC
     setNotice(
       cooledToSaturation
@@ -213,10 +232,10 @@ export default function App() {
     )
     setScenario(update.scenario)
     setPresetId('')
-    attention.flag()
   }
 
   const loadScenario = (next: Scenario, id = '') => {
+    setWatch(null)
     setScenario(next)
     setPresetId(id)
     setNotice(null)
@@ -446,7 +465,7 @@ export default function App() {
                 <label htmlFor="scrub" className="shrink-0 text-[13px] text-slate-300">Parcel altitude</label>
                 <input
                   id="scrub" type="range" min={0} max={Math.max(1, targetTopM)} step={10} value={z} disabled={!canMove}
-                  onChange={(e) => { setPlaying(false); setParcelZM(Number(e.target.value)); attention.flag() }}
+                  onChange={(e) => { noteChange('parcel-altitude', true); setPlaying(false); setParcelZM(Number(e.target.value)) }}
                 />
                 <span className="w-24 shrink-0 text-right text-[13px] font-semibold tabular-nums text-white">{fmtAlt(z, units)}</span>
               </div>
@@ -583,7 +602,7 @@ export default function App() {
         {/* ---------- Explanation ---------- */}
         <aside aria-label="Scientific explanation" className="order-3 lg:col-span-2 xl:col-span-1">
           <div ref={explainRef} {...attentionBox(attention.active)} className="thin-scroll scroll-mt-3 rounded-lg border border-ink-700 bg-ink-850 p-4 xl:sticky xl:top-3 xl:max-h-[calc(100vh-1.5rem)] xl:overflow-y-auto">
-            <ExplanationPanel model={model} explanation={explanation} parcelZM={z} units={units} advanced={advanced} hud={hud} attention={attention.active} />
+            <ExplanationPanel model={model} explanation={explanation} parcelZM={z} units={units} advanced={advanced} hud={hud} attention={attention.active} baseline={baseline} />
           </div>
           <AttentionPointer target={explainRef} active={attention.active} />
         </aside>

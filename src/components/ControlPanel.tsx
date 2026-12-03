@@ -14,8 +14,8 @@ import { SliderControl } from './SliderControl'
 interface Props {
   scenario: Scenario
   onChange: (next: Scenario) => void
-  /** Called when an input had to be corrected to stay physically possible. */
-  onMoistureUpdate: (update: MoistureUpdate) => void
+  /** Called when an input had to be corrected to stay physically possible. `source` names the control. */
+  onMoistureUpdate: (update: MoistureUpdate, source: 'temp' | 'dewPoint' | 'rh') => void
   units: UnitSystem
   windUnit: WindUnit
   advanced: boolean
@@ -78,7 +78,7 @@ export function ControlPanel({ scenario: s, onChange, onMoistureUpdate, units, w
           tip="Air temperature at the surface. Warmer air has room for more water vapor, so warming the air lowers its relative humidity even though no water was removed."
           value={toT(s.tempC)} min={toT(LIMITS.tempC.min)} max={toT(LIMITS.tempC.max)} step={tStep} unit={tUnit}
           disabled={isLocked('temp')} note={isLocked('temp') ? lockNote : undefined}
-          onChange={(v) => onMoistureUpdate(setTemperature(s, fromT(v)))}
+          onChange={(v) => onMoistureUpdate(setTemperature(s, fromT(v)), 'temp')}
         />
         )}
         {show('moistureMode') && (
@@ -107,7 +107,7 @@ export function ControlPanel({ scenario: s, onChange, onMoistureUpdate, units, w
           value={toT(s.dewPointC)} min={toT(LIMITS.dewPointC.min)} max={toT(s.tempC)} step={tStep} unit={tUnit}
           disabled={s.moistureMode !== 'dewpoint' || isLocked('dewPoint')}
           note={isLocked('dewPoint') ? lockNote : s.moistureMode !== 'dewpoint' ? 'Calculated from temperature and relative humidity.' : undefined}
-          onChange={(v) => onMoistureUpdate(setDewPoint(s, fromT(v)))}
+          onChange={(v) => onMoistureUpdate(setDewPoint(s, fromT(v)), 'dewPoint')}
         />
         )}
         {show('rh') && (
@@ -117,7 +117,7 @@ export function ControlPanel({ scenario: s, onChange, onMoistureUpdate, units, w
           value={rh} min={LIMITS.rh.min} max={100} step={1} unit="%" digits={0}
           disabled={s.moistureMode !== 'rh' || isLocked('rh')}
           note={s.moistureMode !== 'rh' ? 'Calculated from temperature and dew point.' : undefined}
-          onChange={(v) => onMoistureUpdate(setRelativeHumidity(s, v))}
+          onChange={(v) => onMoistureUpdate(setRelativeHumidity(s, v), 'rh')}
         />
         )}
         {show('pressure') && (

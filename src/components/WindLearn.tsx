@@ -7,6 +7,7 @@ import { computeWind, type WindControlKey, type WindLevel, type WindState } from
 import { cToF, compassPoint, deltaCToF, deltaFToC, fToC, ktToMph, ktToMs, mphToKt, msToKt } from '../physics/units'
 import { windUnitLabel, type UnitSystem, type WindUnit } from '../ui/format'
 import { AttentionPointer, AttentionTag, attentionBox, useAttention } from './Attention'
+import { Figures, HOT_LABEL, HOT_VALUE } from './Changed'
 import { InfoTip } from './InfoTip'
 import { LevelNav } from './LevelNav'
 import { LevelPanel } from './LevelPanel'
@@ -43,8 +44,12 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
   // Changing a control lights up the explanation, so the learner knows where to look.
   const attention = useAttention()
   const explainRef = useRef<HTMLDivElement>(null)
+  // The control being adjusted, and the state from just before the learner started on it:
+  // the explanation compares against it to highlight the numbers that control changes.
+  const [watch, setWatch] = useState<{ source: string; state: WindState } | null>(null)
 
   const start = (i: number) => {
+    setWatch(null)
     setIndex(i)
     setState(levels[i].start)
     setGoalsDone([])
@@ -55,6 +60,7 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
   const startChallenge = (i: number) => {
     const setup = level.goals[i]?.setup
     if (!setup) return
+    setWatch(null)
     setStarted(i)
     setPlaying(false)
     setState({ ...level.start, ...setup })
@@ -75,6 +81,12 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
       ? { ...e, headline: 'What do you think happens next?', paragraphs: ['Use the picture and the read-outs as you would from the cockpit, then choose an answer in the mission panel.'] }
       : e
   }, [scene, result, units, windUnit, asking])
+  // How the explanation read before the current adjustment.
+  const baseline = useMemo(() => {
+    if (!attention.active || !watch || asking) return undefined
+    return explainWind(scene, computeWind(shown ? { ...watch.state, ...shown.state } : watch.state, scene), units, windUnit)
+  }, [attention.active, watch, asking, scene, shown, units, windUnit])
+  const wasRow = new Map(baseline?.rows.map((row) => [row.label, row.value]))
 
   // Only the current challenge is checked against the model; once met it stays ticked.
   useEffect(() => {
@@ -123,6 +135,8 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
   const set = (patch: Partial<WindState>) => setState((s) => ({ ...s, ...patch }))
   /** A change the learner made: apply it and point them at the explanation. */
   const change = (patch: Partial<WindState>) => {
+    const source = Object.keys(patch).sort().join(',')
+    if (!attention.active || watch?.source !== source) setWatch({ source, state })
     set(patch)
     attention.flag()
   }
@@ -251,23 +265,26 @@ export function WindLearn({ levels, units, windUnit, progress, onProgress, finis
                 <h2 className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">What is happening, and why</h2>
                 <AttentionTag active={attention.active} />
               </div>
-              <p className="mt-1 text-lg font-semibold leading-snug text-white">{explanation.headline}</p>
+              <p className="mt-1 text-lg font-semibold leading-snug text-white"><Figures text={explanation.headline} was={baseline?.headline} /></p>
               <div className="mt-2 space-y-2.5 text-[14px] leading-relaxed text-slate-200">
-                {explanation.paragraphs.map((p, i) => <p key={i}>{p}</p>)}
+                {explanation.paragraphs.map((p, i) => <p key={i}><Figures text={p} was={baseline ? (baseline.paragraphs[i] ?? null) : undefined} /></p>)}
               </div>
             </section>
             <section>
               <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Read-outs</h3>
               <dl>
-                {explanation.rows.map((row) => (
+                {explanation.rows.map((row) => {
+                  const hot = baseline !== undefined && wasRow.get(row.label) !== row.value
+                  return (
                   <div key={row.label} className="flex items-baseline justify-between gap-3 border-b border-ink-700/70 py-1.5 last:border-b-0">
-                    <dt className="flex items-center gap-1.5 text-[13px] text-slate-300">{row.label}{row.tip && <InfoTip text={row.tip} />}</dt>
+                    <dt className={`flex items-center gap-1.5 text-[13px] transition-colors ${hot ? HOT_LABEL : 'text-slate-300'}`}>{row.label}{row.tip && <InfoTip text={row.tip} />}</dt>
                     <dd className="flex items-center gap-2 text-right">
-                      <span className="text-[13px] font-semibold tabular-nums text-white">{row.value}</span>
+                      <span className={`text-[13px] font-semibold tabular-nums transition-colors ${hot ? HOT_VALUE : 'text-white'}`}>{row.value}</span>
                       <Provenance kind={row.kind} />
                     </dd>
                   </div>
-                ))}
+                  )
+                })}
               </dl>
             </section>
             <p className="rounded-lg border border-ink-700 bg-ink-900 p-3 text-xs leading-snug text-slate-300">

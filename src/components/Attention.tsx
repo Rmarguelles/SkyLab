@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 
 /** How long the highlight stays after the last change, ms. */
-const HOLD_MS = 1800
+const HOLD_MS = 3000
 
 /** `flag()` lights the highlight; it fades HOLD_MS after the last call. Call it from event handlers. */
 export function useAttention(): { active: boolean; flag: () => void } {
