@@ -1,5 +1,6 @@
 /** Display formatting for the two supported unit systems. */
 import { cToF, compassPoint, deltaCToF, hPaToInHg, ktToMph, ktToMs, mToFt } from '../physics/units'
+import { L } from '../i18n'
 
 export type UnitSystem = 'us' | 'metric'
 export type WindUnit = 'kt' | 'mph' | 'ms'
@@ -48,7 +49,7 @@ export const toDisplayWind = (kt: number, w: WindUnit): number =>
   w === 'kt' ? kt : w === 'mph' ? ktToMph(kt) : ktToMs(kt)
 
 export function fmtWind(kt: number, dirDeg: number, w: WindUnit): string {
-  if (kt < 0.5) return 'calm'
+  if (kt < 0.5) return L('calm', 'calma')
   return `${compassPoint(dirDeg)} ${Math.round(toDisplayWind(kt, w))} ${windUnitLabel[w]}`
 }
 

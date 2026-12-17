@@ -8,6 +8,7 @@ import type { WindResult, WindScene as SceneKind } from '../learn/windLevels'
 import { compassPoint } from '../physics/units'
 import { coldFrontState, frontPositionRelativeToObserver } from '../physics/wind'
 import { fmtAlt, fmtPressure, fmtTemp, fmtWind, fmtWindSpeed, type UnitSystem, type WindUnit } from '../ui/format'
+import { L } from '../i18n'
 
 interface Props {
   scene: SceneKind
@@ -162,15 +163,15 @@ function PressureMap({ result, windUnit }: Omit<Props, 'scene'>) {
       {moving ? (
         <>
           <circle cx={lx} cy={ly} r={22} fill="#b91c1c" stroke="#fff" strokeWidth={2} />
-          <text x={lx} y={ly + 8} textAnchor="middle" fontSize={24} fontWeight={800} fill="#fff">L</text>
+          <text x={lx} y={ly + 8} textAnchor="middle" fontSize={24} fontWeight={800} fill="#fff">{L('L', 'B')}</text>
           <circle cx={hx} cy={hy} r={22} fill="#1d4ed8" stroke="#fff" strokeWidth={2} />
-          <text x={hx} y={hy + 8} textAnchor="middle" fontSize={24} fontWeight={800} fill="#fff">H</text>
+          <text x={hx} y={hy + 8} textAnchor="middle" fontSize={24} fontWeight={800} fill="#fff">{L('H', 'A')}</text>
           <Arrow x1={cx} y1={cy} x2={fx} y2={fy} color="#f1f5f9" width={2.5} dashed head={9} />
           <Arrow x1={cx} y1={cy} x2={ax} y2={ay} color="#60a5fa" width={4} />
           <Arrow x1={cx} y1={cy} x2={sx} y2={sy} color="#fb923c" width={6} head={14} flow />
         </>
       ) : (
-        <Label x={cx} y={cy - 60} anchor="middle" size={18}>Same pressure everywhere: no wind</Label>
+        <Label x={cx} y={cy - 60} anchor="middle" size={18}>{L('Same pressure everywhere: no wind', 'Misma presión en todas partes: sin viento')}</Label>
       )}
       <Boat x={cx} y={cy + 8} scale={0.8} />
       {/* Compass */}
@@ -184,13 +185,13 @@ function PressureMap({ result, windUnit }: Omit<Props, 'scene'>) {
       <g transform="translate(14 356)">
         <rect width={440} height={82} rx={7} fill="rgba(7,13,28,0.82)" stroke="rgba(148,163,184,0.4)" />
         <line x1={14} x2={44} y1={20} y2={20} stroke="#fb923c" strokeWidth={6} strokeLinecap="round" />
-        <text x={54} y={25} fontSize={14} fontWeight={700} fill="#fff">Surface wind: {fmtWind(p.surface.speedKt, p.surface.fromDeg, windUnit)}</text>
+        <text x={54} y={25} fontSize={14} fontWeight={700} fill="#fff">{L('Surface wind', 'Viento en superficie')}: {fmtWind(p.surface.speedKt, p.surface.fromDeg, windUnit)}</text>
         <line x1={14} x2={44} y1={43} y2={43} stroke="#60a5fa" strokeWidth={4} strokeLinecap="round" />
-        <text x={54} y={48} fontSize={13.5} fill="#e2e8f0">Wind aloft: {fmtWind(p.aloft.speedKt, p.aloft.fromDeg, windUnit)}</text>
+        <text x={54} y={48} fontSize={13.5} fill="#e2e8f0">{L('Wind aloft', 'Viento en altura')}: {fmtWind(p.aloft.speedKt, p.aloft.fromDeg, windUnit)}</text>
         <line x1={14} x2={44} y1={65} y2={65} stroke="#f1f5f9" strokeWidth={2.5} strokeDasharray="7 6" />
-        <text x={54} y={70} fontSize={13.5} fill="#e2e8f0">Pressure push, toward the Low · lines: isobars, 1 hPa apart</text>
+        <text x={54} y={70} fontSize={13.5} fill="#e2e8f0">{L('Pressure push, toward the Low · lines: isobars, 1 hPa apart', 'Empuje hacia la Baja · líneas: isobaras cada 1 hPa')}</text>
       </g>
-      <Label x={14} y={24} size={13} weight={500} color="#e2e8f0">Map view, north up · {land ? 'over land' : 'over open water'}</Label>
+      <Label x={14} y={24} size={13} weight={500} color="#e2e8f0">{L('Map view, north up', 'Vista de mapa, norte arriba')} · {land ? L('over land', 'sobre tierra') : L('over open water', 'sobre agua abierta')}</Label>
     </>
   )
 }
@@ -247,8 +248,8 @@ function BreezeView({ result, units, windUnit }: Omit<Props, 'scene'>) {
         </g>
       ))}
       <Boat x={250} y={groundY + 4} />
-      <Label x={200} y={H - 16} anchor="middle" size={15}>Gulf {fmtTemp(s.seaTempC, units, 0)}</Label>
-      <Label x={610} y={H - 16} anchor="middle" size={15}>Land {fmtTemp(s.landTempC, units, 0)}</Label>
+      <Label x={200} y={H - 16} anchor="middle" size={15}>{L('Gulf', 'Golfo')} {fmtTemp(s.seaTempC, units, 0)}</Label>
+      <Label x={610} y={H - 16} anchor="middle" size={15}>{L('Land', 'Tierra')} {fmtTemp(s.landTempC, units, 0)}</Label>
 
       {b.cloudLine && (
         <g opacity={0.97}>
@@ -276,26 +277,26 @@ function BreezeView({ result, units, windUnit }: Omit<Props, 'scene'>) {
               <Arrow x1={620} y1={topY + 16} x2={620} y2={groundY - 44} color={loop} width={3} flow />
             </>
           )}
-          <Label x={sea ? 632 : 202} y={(groundY + topY) / 2} size={12.5} weight={500}>warm air rises</Label>
-          <Label x={sea ? 178 : 608} y={(groundY + topY) / 2} size={12.5} weight={500} anchor="end">cooler air sinks</Label>
-          <Label x={coast} y={topY - 10} anchor="middle" size={12.5} weight={500}>return flow · about {fmtAlt(b.depthM, units)} up</Label>
+          <Label x={sea ? 632 : 202} y={(groundY + topY) / 2} size={12.5} weight={500}>{L('warm air rises', 'el aire cálido sube')}</Label>
+          <Label x={sea ? 178 : 608} y={(groundY + topY) / 2} size={12.5} weight={500} anchor="end">{L('cooler air sinks', 'el aire más fresco baja')}</Label>
+          <Label x={coast} y={topY - 10} anchor="middle" size={12.5} weight={500}>{L('return flow · about', 'flujo de retorno · a unos')} {fmtAlt(b.depthM, units)} {L('up', 'de altura')}</Label>
           <Label x={coast} y={groundY - 44} anchor="middle" size={15}>
-            {sea ? 'Sea breeze' : 'Land breeze'} {fmtWindSpeed(Math.abs(b.netKt), windUnit)} {b.netKt > 0 ? 'onshore →' : '← offshore'}
+            {sea ? L('Sea breeze', 'Brisa marina') : L('Land breeze', 'Brisa terrestre')} {fmtWindSpeed(Math.abs(b.netKt), windUnit)} {b.netKt > 0 ? L('onshore →', 'hacia tierra →') : L('← offshore', '← hacia el mar')}
           </Label>
         </g>
       )}
       {b.kind === 'none' && Math.abs(b.deltaTC) >= 0.5 && (
-        <Label x={coast} y={groundY - 44} anchor="middle" size={15} color="#fde68a">Breeze held off: the large-scale wind is stronger</Label>
+        <Label x={coast} y={groundY - 44} anchor="middle" size={15} color="#fde68a">{L('Breeze held off: the large-scale wind is stronger', 'Brisa frenada: el viento de gran escala es más fuerte')}</Label>
       )}
-      {Math.abs(b.deltaTC) < 0.5 && Math.abs(g) < 0.5 && <Label x={coast} y={groundY - 44} anchor="middle" size={15}>No temperature difference: calm</Label>}
+      {Math.abs(b.deltaTC) < 0.5 && Math.abs(g) < 0.5 && <Label x={coast} y={groundY - 44} anchor="middle" size={15}>{L('No temperature difference: calm', 'Sin diferencia de temperatura: calma')}</Label>}
 
       {Math.abs(g) >= 0.5 && (
         <g>
           <Arrow x1={coast - Math.sign(g) * (40 + Math.abs(g) * 5)} y1={52} x2={coast + Math.sign(g) * (40 + Math.abs(g) * 5)} y2={52} color="#60a5fa" width={5} />
-          <Label x={coast} y={32} anchor="middle" size={13}>Large-scale wind {fmtWindSpeed(Math.abs(g), windUnit)} {g > 0 ? 'onshore' : 'offshore'}</Label>
+          <Label x={coast} y={32} anchor="middle" size={13}>{L('Large-scale wind', 'Viento de gran escala')} {fmtWindSpeed(Math.abs(g), windUnit)} {g > 0 ? L('onshore', 'hacia tierra') : L('offshore', 'hacia el mar')}</Label>
         </g>
       )}
-      <Label x={14} y={24} size={13} weight={500} color="#e2e8f0">Side view across the coast{night ? ' · night' : ' · day'}</Label>
+      <Label x={14} y={24} size={13} weight={500} color="#e2e8f0">{L('Side view across the coast', 'Vista lateral de la costa')}{night ? L(' · night', ' · noche') : L(' · day', ' · día')}</Label>
     </>
   )
 }
@@ -344,9 +345,9 @@ function FrontView({ result, units, windUnit }: Omit<Props, 'scene'>) {
       <Cumulus x={xf - 240} y={seaY - 150} w={34} h={16} />
       <Cumulus x={xf - 400} y={seaY - 150} w={28} h={13} />
       </g>
-      <Label x={xf + 250} y={seaY - 62} anchor="middle" size={13} color="#dbeafe">cold, dry air</Label>
-      <Label x={xf - 250} y={seaY - 62} anchor="middle" size={13} color="#fff7ed">warm, humid air</Label>
-      <Label x={W - 14} y={24} anchor="end" size={12} weight={500} color="#e2e8f0">your boat’s track through the front →</Label>
+      <Label x={xf + 250} y={seaY - 62} anchor="middle" size={13} color="#dbeafe">{L('cold, dry air', 'aire frío y seco')}</Label>
+      <Label x={xf - 250} y={seaY - 62} anchor="middle" size={13} color="#fff7ed">{L('warm, humid air', 'aire cálido y húmedo')}</Label>
+      <Label x={W - 14} y={24} anchor="end" size={12} weight={500} color="#e2e8f0">{L('your boat’s track through the front →', 'la ruta de tu barco a través del frente →')}</Label>
       <Sea y={seaY} />
       <Boat x={boatX} y={seaY + 4} />
       <rect x={0} y={340} width={W} height={H - 340} fill="rgba(7,13,28,0.9)" />
@@ -354,14 +355,14 @@ function FrontView({ result, units, windUnit }: Omit<Props, 'scene'>) {
       <polyline points={pts.join(' ')} fill="none" stroke="#7dd3fc" strokeWidth={2} />
       <line x1={traceX(0)} y1={352} x2={traceX(0)} y2={440} stroke="rgba(255,255,255,0.3)" strokeDasharray="3 4" />
       <circle cx={traceX(t)} cy={traceY(f.pressureHpa)} r={6} fill="#fbbf24" stroke="#0b1426" strokeWidth={2} />
-      <text x={60} y={358} fontSize={12} fill="#cbd5e1">Barometer: {fmtPressure(f.pressureHpa, units)}</text>
-      <text x={traceX(0)} y={448} textAnchor="middle" fontSize={10.5} fill="#94a3b8">front</text>
-      <text x={60} y={448} fontSize={10.5} fill="#94a3b8">12 h before</text>
-      <text x={480} y={448} textAnchor="end" fontSize={10.5} fill="#94a3b8">12 h after</text>
+      <text x={60} y={358} fontSize={12} fill="#cbd5e1">{L('Barometer', 'Barómetro')}: {fmtPressure(f.pressureHpa, units)}</text>
+      <text x={traceX(0)} y={448} textAnchor="middle" fontSize={10.5} fill="#94a3b8">{L('front', 'frente')}</text>
+      <text x={60} y={448} fontSize={10.5} fill="#94a3b8">{L('12 h before', '12 h antes')}</text>
+      <text x={480} y={448} textAnchor="end" fontSize={10.5} fill="#94a3b8">{L('12 h after', '12 h después')}</text>
       {/* Read-outs */}
-      <text x={510} y={372} fontSize={13} fill="#cbd5e1">Temperature</text>
+      <text x={510} y={372} fontSize={13} fill="#cbd5e1">{L('Temperature', 'Temperatura')}</text>
       <text x={510} y={392} fontSize={17} fontWeight={700} fill="#fff">{fmtTemp(f.tempC, units, 0)}</text>
-      <text x={510} y={418} fontSize={13} fill="#cbd5e1">Dew point</text>
+      <text x={510} y={418} fontSize={13} fill="#cbd5e1">{L('Dew point', 'Punto de rocío')}</text>
       <text x={510} y={438} fontSize={17} fontWeight={700} fill="#fff">{fmtTemp(f.dewPointC, units, 0)}</text>
       {/* Wind dial */}
       <circle cx={dial.x} cy={dial.y} r={34} fill="#0f1a30" stroke="rgba(255,255,255,0.45)" />
@@ -371,9 +372,9 @@ function FrontView({ result, units, windUnit }: Omit<Props, 'scene'>) {
         x2={dial.x + Math.sin(rad(downwind)) * len} y2={dial.y - Math.cos(rad(downwind)) * len}
         color="#fb923c" width={5} head={11}
       />
-      <text x={dial.x + 44} y={dial.y - 4} fontSize={13} fill="#cbd5e1">Wind</text>
+      <text x={dial.x + 44} y={dial.y - 4} fontSize={13} fill="#cbd5e1">{L('Wind', 'Viento')}</text>
       <text x={dial.x + 44} y={dial.y + 16} fontSize={16} fontWeight={700} fill="#fff">{compassPoint(f.wind.fromDeg)} {fmtWindSpeed(f.wind.speedKt, windUnit)}</text>
-      <Label x={14} y={24} size={13} weight={500} color="#e2e8f0">Side view, looking south-west · conceptual</Label>
+      <Label x={14} y={24} size={13} weight={500} color="#e2e8f0">{L('Side view, looking south-west · conceptual', 'Vista lateral, mirando al suroeste · conceptual')}</Label>
     </>
   )
 }
@@ -424,18 +425,18 @@ function OutflowView({ scene, result, units, windUnit }: Props) {
           })}
           <Arrow x1={stormX} y1={baseY + 6} x2={stormX} y2={groundY - 30} color="url(#downdraft)" width={5} head={0} flow />
           <polygon points={`${stormX},${groundY - 8} ${stormX - 9},${groundY - 24} ${stormX + 9},${groundY - 24}`} fill="#3b82f6" stroke="rgba(6,12,30,0.75)" strokeWidth={1} />
-          <Label x={stormX} y={groundY - 124} anchor="middle" size={12.5} weight={500}>rain-cooled downdraft</Label>
+          <Label x={stormX} y={groundY - 124} anchor="middle" size={12.5} weight={500}>{L('rain-cooled downdraft', 'corriente descendente enfriada por la lluvia')}</Label>
           <g transform="translate(20 78)">
             <line x1={0} x2={26} y1={0} y2={0} stroke="#fb923c" strokeWidth={6} strokeLinecap="round" />
-            <Label x={34} y={4} size={12} weight={500} color="#fed7aa">downdraft still warm, at cloud level</Label>
+            <Label x={34} y={4} size={12} weight={500} color="#fed7aa">{L('downdraft still warm, at cloud level', 'corriente descendente aún cálida, a nivel de la nube')}</Label>
             <line x1={0} x2={26} y1={18} y2={18} stroke="#3b82f6" strokeWidth={6} strokeLinecap="round" />
-            <Label x={34} y={22} size={12} weight={500} color="#bfdbfe">chilled by evaporating rain, spreading out at the surface</Label>
+            <Label x={34} y={22} size={12} weight={500} color="#bfdbfe">{L('chilled by evaporating rain, spreading out at the surface', 'enfriada por la lluvia que se evapora, extendiéndose en la superficie')}</Label>
           </g>
         </g>
       ) : (
         <g>
           <Cumulus x={stormX} y={groundY - 150} w={70} h={44} />
-          <Label x={stormX} y={groundY - 120} anchor="middle" size={13}>{result.storm.cloudName}: no storm, no outflow</Label>
+          <Label x={stormX} y={groundY - 120} anchor="middle" size={13}>{result.storm.cloudName}{L(': no storm, no outflow', ': sin tormenta, sin flujo de salida')}</Label>
         </g>
       )}
       {started && (
@@ -448,31 +449,31 @@ function OutflowView({ scene, result, units, windUnit }: Props) {
           {/* Outflow along the surface, away from the storm on both sides */}
           {frontX + 120 < stormX - 130 && <Arrow x1={frontX + 120} y1={groundY - 15} x2={frontX + 24} y2={groundY - 15} color="#60a5fa" width={6} head={14} flow />}
           {frontXR - 120 > stormX + 130 && <Arrow x1={frontXR - 120} y1={groundY - 15} x2={frontXR - 24} y2={groundY - 15} color="#60a5fa" width={6} head={14} flow />}
-          <Label x={frontX + 20} y={groundY - 68} anchor="middle" size={14}>gust front {fmtWindSpeed(o.speedKt, windUnit)}</Label>
-          {frontXR < W - 40 && <Label x={frontXR - 20} y={groundY - 68} anchor="middle" size={12.5} weight={500}>other gust front</Label>}
+          <Label x={frontX + 20} y={groundY - 68} anchor="middle" size={14}>{L('gust front', 'frente de ráfagas')} {fmtWindSpeed(o.speedKt, windUnit)}</Label>
+          {frontXR < W - 40 && <Label x={frontXR - 20} y={groundY - 68} anchor="middle" size={12.5} weight={500}>{L('other gust front', 'otro frente de ráfagas')}</Label>}
         </g>
       )}
       <Boat x={boatX} y={groundY + 4} />
-      <Label x={boatX} y={groundY + 34} anchor="middle" size={13}>you</Label>
+      <Label x={boatX} y={groundY + 34} anchor="middle" size={13}>{L('you', 'tú')}</Label>
       {/* Distance scale */}
       <line x1={boatX} x2={stormX} y1={groundY + 52} y2={groundY + 52} stroke="rgba(255,255,255,0.7)" strokeWidth={1.5} />
       <line x1={boatX} x2={boatX} y1={groundY + 46} y2={groundY + 58} stroke="rgba(255,255,255,0.7)" strokeWidth={1.5} />
       <line x1={stormX} x2={stormX} y1={groundY + 46} y2={groundY + 58} stroke="rgba(255,255,255,0.7)" strokeWidth={1.5} />
       <Label x={(boatX + stormX) / 2} y={groundY + 72} anchor="middle" size={13} weight={500}>
-        {units === 'us' ? `${(s.stormDistanceKm * 0.5399568).toFixed(1)} nautical miles` : `${s.stormDistanceKm.toFixed(1)} km`}
+        {units === 'us' ? `${(s.stormDistanceKm * 0.5399568).toFixed(1)} ${L('nautical miles', 'millas náuticas')}` : `${s.stormDistanceKm.toFixed(1)} km`}
       </Label>
       {hasStorm && (
         <Label x={20} y={60} size={17} color={o.arrived ? '#fdba74' : '#fff'}>
           {o.arrived
-            ? 'Gust front has arrived — cold wind from the storm, rain still behind'
+            ? L('Gust front has arrived — cold wind from the storm, rain still behind', 'Llegó el frente de ráfagas: viento frío de la tormenta, la lluvia todavía detrás')
             : o.speedKt <= 0
-              ? 'No cold outflow'
+              ? L('No cold outflow', 'Sin flujo de salida frío')
               : s.outflowMinutes <= 0
-                ? `Gust front will take ${o.arrivalMin.toFixed(0)} min to reach you`
-                : `${s.outflowMinutes.toFixed(0)} min elapsed · arrives in ${remaining.toFixed(0)} min`}
+                ? L(`Gust front will take ${o.arrivalMin.toFixed(0)} min to reach you`, `El frente de ráfagas tardará ${o.arrivalMin.toFixed(0)} min en llegarte`)
+                : L(`${s.outflowMinutes.toFixed(0)} min elapsed · arrives in ${remaining.toFixed(0)} min`, `${s.outflowMinutes.toFixed(0)} min transcurridos · llega en ${remaining.toFixed(0)} min`)}
         </Label>
       )}
-      <Label x={14} y={24} size={13} weight={500} color="#e2e8f0">Side view · storm to the right</Label>
+      <Label x={14} y={24} size={13} weight={500} color="#e2e8f0">{L('Side view · storm to the right', 'Vista lateral · tormenta a la derecha')}</Label>
     </>
   )
 }
@@ -481,12 +482,12 @@ export function WindScene(props: Props) {
   const { scene, result } = props
   const label =
     scene === 'pressure'
-      ? `Pressure map. Surface wind ${fmtWind(result.pressure.surface.speedKt, result.pressure.surface.fromDeg, props.windUnit)}.`
+      ? `${L('Pressure map. Surface wind', 'Mapa de presión. Viento en superficie')} ${fmtWind(result.pressure.surface.speedKt, result.pressure.surface.fromDeg, props.windUnit)}.`
       : scene === 'breeze'
-        ? `Coast cross-section. ${result.breeze.kind === 'none' ? 'No local breeze' : result.breeze.kind.replace('-', ' ')}.`
+        ? `${L('Coast cross-section.', 'Corte de la costa.')} ${result.breeze.kind === 'none' ? L('No local breeze', 'Sin brisa local') : result.breeze.kind === 'sea-breeze' ? L('sea breeze', 'brisa marina') : L('land breeze', 'brisa terrestre')}.`
         : scene === 'front'
-          ? `Cold front, ${result.state.frontHour.toFixed(1)} hours relative to passage.`
-          : `Thunderstorm outflow. Gust front ${fmtWindSpeed(result.outflow.speedKt, props.windUnit)}.`
+          ? L(`Cold front, ${result.state.frontHour.toFixed(1)} hours relative to passage.`, `Frente frío, ${result.state.frontHour.toFixed(1)} horas respecto a su paso.`)
+          : `${L('Thunderstorm outflow. Gust front', 'Flujo de salida de la tormenta. Frente de ráfagas')} ${fmtWindSpeed(result.outflow.speedKt, props.windUnit)}.`
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="block h-auto w-full rounded-lg" preserveAspectRatio="xMidYMid meet">
       <Defs />
@@ -529,9 +530,9 @@ export function FrontMap({ result, windUnit }: { result: WindResult; windUnit: W
   const d = frontPositionRelativeToObserver(s.frontHour, PX_PER_HOUR)
   const fx = cx + nx * d
   const fy = cy + ny * d
-  const L = 900
-  const p1 = [fx - ax * L, fy - ay * L]
-  const p2 = [fx + ax * L, fy + ay * L]
+  const LEN = 900
+  const p1 = [fx - ax * LEN, fy - ay * LEN]
+  const p2 = [fx + ax * LEN, fy + ay * LEN]
   // Hours relative to the front's passage at any point on the map.
   const hoursAt = (x: number, y: number): number => -(((x - cx) * nx + (y - cy) * ny - d) / PX_PER_HOUR)
   const arrows: Array<{ x: number; y: number; from: number; kt: number; cold: boolean }> = []
@@ -557,7 +558,7 @@ export function FrontMap({ result, windUnit }: { result: WindResult; windUnit: W
   const [coldX, coldY] = clear(Math.max(120, Math.min(fx - nx * 150 - 40, 560)), Math.max(120, Math.min(fy - ny * 150, 330)), -78)
   const [warmX, warmY] = clear(Math.max(240, Math.min(fx + nx * 190, 700)), Math.max(60, Math.min(fy + ny * 190, 340)), 112)
   return (
-    <svg viewBox={`0 0 ${MW} ${MH}`} role="img" aria-label={`Map of the cold front, ${s.frontHour.toFixed(1)} hours relative to its passage over the boat.`} className="block h-auto w-full rounded-lg" preserveAspectRatio="xMidYMid meet">
+    <svg viewBox={`0 0 ${MW} ${MH}`} role="img" aria-label={L(`Map of the cold front, ${s.frontHour.toFixed(1)} hours relative to its passage over the boat.`, `Mapa del frente frío, ${s.frontHour.toFixed(1)} horas respecto a su paso sobre el barco.`)} className="block h-auto w-full rounded-lg" preserveAspectRatio="xMidYMid meet">
       <defs>
         <clipPath id="mapframe"><rect width={MW} height={MH} rx={8} /></clipPath>
         <pattern id="mapgrid" width="80" height="80" patternUnits="userSpaceOnUse">
@@ -573,8 +574,8 @@ export function FrontMap({ result, windUnit }: { result: WindResult; windUnit: W
         <rect width={MW} height={MH} fill="url(#mapgrid)" />
         {/* The Texas coast across the north-west corner */}
         <path d="M-10,250 C90,215 130,150 215,118 C290,90 330,40 400,-10 L-10,-10 Z" fill="url(#land2)" stroke="#27456f" strokeWidth={2} />
-        <Label x={70} y={70} size={13} color="#fffbeb">Texas coast</Label>
-        <Label x={650} y={372} size={13} color="#e0f2fe" anchor="middle">Gulf of Mexico</Label>
+        <Label x={70} y={70} size={13} color="#fffbeb">{L('Texas coast', 'Costa de Texas')}</Label>
+        <Label x={650} y={372} size={13} color="#e0f2fe" anchor="middle">{L('Gulf of Mexico', 'Golfo de México')}</Label>
         {/* High cloud well ahead of the front */}
         {[150, 215].map((off, i) => (
           <line key={off} x1={fx + nx * off - ax * 620} y1={fy + ny * off - ay * 620} x2={fx + nx * off + ax * 620} y2={fy + ny * off + ay * 620} stroke={`rgba(255,255,255,${0.2 - i * 0.07})`} strokeWidth={34} strokeLinecap="round" />
@@ -606,11 +607,11 @@ export function FrontMap({ result, windUnit }: { result: WindResult; windUnit: W
         <circle cx={cx} cy={cy} r={44} fill="rgba(7,13,28,0.45)" stroke="rgba(255,255,255,0.6)" strokeDasharray="4 5" />
         {arrow(cx, cy - 4, f.wind.fromDeg, f.wind.speedKt, '#fb923c', 6)}
         <Boat x={cx} y={cy + 18} scale={0.75} />
-        <Label x={cx} y={cy + 66} anchor="middle" size={13}>you: {compassPoint(f.wind.fromDeg)} {fmtWindSpeed(f.wind.speedKt, windUnit)}</Label>
+        <Label x={cx} y={cy + 66} anchor="middle" size={13}>{L('you', 'tú')}: {compassPoint(f.wind.fromDeg)} {fmtWindSpeed(f.wind.speedKt, windUnit)}</Label>
         {/* Captions */}
-        <Label x={coldX} y={coldY} anchor="middle" size={14} color="#dbeafe">cold, dry air</Label>
-        <Label x={warmX} y={warmY} anchor="middle" size={14} color="#fff7ed">warm, humid air</Label>
-        <Label x={14} y={MH - 14} size={12.5} weight={500} color="#e2e8f0">Top-down map, north up · the front travels south-east →</Label>
+        <Label x={coldX} y={coldY} anchor="middle" size={14} color="#dbeafe">{L('cold, dry air', 'aire frío y seco')}</Label>
+        <Label x={warmX} y={warmY} anchor="middle" size={14} color="#fff7ed">{L('warm, humid air', 'aire cálido y húmedo')}</Label>
+        <Label x={14} y={MH - 14} size={12.5} weight={500} color="#e2e8f0">{L('Top-down map, north up · the front travels south-east →', 'Mapa visto desde arriba, norte arriba · el frente avanza hacia el sureste →')}</Label>
         <g transform="translate(748 52)">
           <circle r={28} fill="rgba(7,13,28,0.7)" stroke="rgba(255,255,255,0.5)" />
           <path d="M0,-22 L6,0 L0,-5 L-6,0 Z" fill="#f87171" />

@@ -1,6 +1,7 @@
 /** Saving and loading user experiments in the browser's local storage. */
 import { sanitizeScenario } from './constraints'
 import type { SavedScenario, Scenario } from './types'
+import { L } from '../i18n'
 
 const KEY = 'skylab.savedScenarios.v1'
 
@@ -34,7 +35,7 @@ function persist(list: SavedScenario[]): void {
 export function saveScenario(name: string, scenario: Scenario): SavedScenario[] {
   const entry: SavedScenario = {
     id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-    name: name.trim() || 'Untitled experiment',
+    name: name.trim() || L('Untitled experiment', 'Experimento sin nombre'),
     savedAt: new Date().toISOString(),
     scenario,
   }

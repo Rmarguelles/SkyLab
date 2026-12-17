@@ -11,6 +11,7 @@
 import type { Environment } from './atmosphere'
 import type { ParcelLevel } from './parcel'
 import { sampleLevels } from './parcel'
+import { L } from '../i18n'
 
 export type CloudType =
   | 'none'
@@ -45,16 +46,16 @@ export interface CloudDiagnosis {
 }
 
 export const CLOUD_NAMES: Record<CloudType, string> = {
-  none: 'No cloud',
-  fog: 'Fog',
-  stratus: 'Stratus',
-  stratocumulus: 'Stratocumulus',
-  cumulus: 'Cumulus',
-  'towering-cumulus': 'Towering cumulus',
-  cumulonimbus: 'Cumulonimbus',
-  altostratus: 'Altostratus-like layer',
-  cirrostratus: 'Cirrostratus-like layer',
-  nimbostratus: 'Nimbostratus-like deep layer',
+  none: L('No cloud', 'Sin nube'),
+  fog: L('Fog', 'Niebla'),
+  stratus: L('Stratus', 'Estrato'),
+  stratocumulus: L('Stratocumulus', 'Estratocúmulo'),
+  cumulus: L('Cumulus', 'Cúmulo'),
+  'towering-cumulus': L('Towering cumulus', 'Cúmulo de gran desarrollo'),
+  cumulonimbus: L('Cumulonimbus', 'Cumulonimbo'),
+  altostratus: L('Altostratus-like layer', 'Capa tipo altoestrato'),
+  cirrostratus: L('Cirrostratus-like layer', 'Capa tipo cirroestrato'),
+  nimbostratus: L('Nimbostratus-like deep layer', 'Capa profunda tipo nimboestrato'),
 }
 
 /** Thresholds used by the heuristic classifier (metres / °C). */
@@ -96,7 +97,7 @@ export function diagnoseCloud(input: CloudInputs): CloudDiagnosis {
     topTempC: env.temperatureC(parcelTopM),
     reason,
   })
-  if (lclM === null) return none('The parcel never reaches saturation in this atmosphere.')
+  if (lclM === null) return none(L('The parcel never reaches saturation in this atmosphere.', 'La parcela nunca llega a saturarse en esta atmósfera.'))
 
   const baseM = lclM
   const topM = parcelTopM
@@ -104,7 +105,7 @@ export function diagnoseCloud(input: CloudInputs): CloudDiagnosis {
   const surfaceSaturated = baseM < CLOUD_RULES.fogBaseM
 
   if (depthM <= 0 && !surfaceSaturated) {
-    return none('The parcel is still below its lifting condensation level.')
+    return none(L('The parcel is still below its lifting condensation level.', 'La parcela todavía está por debajo de su nivel de condensación por elevación.'))
   }
 
   // Mean buoyancy through the cloud layer decides convective vs layered.
@@ -141,7 +142,7 @@ export function diagnoseCloud(input: CloudInputs): CloudDiagnosis {
   })
 
   if (surfaceSaturated && depthM < 400 && !convective) {
-    return make('fog', 'The air is saturated at the surface, so the cloud sits on the ground.')
+    return make('fog', L('The air is saturated at the surface, so the cloud sits on the ground.', 'El aire está saturado en la superficie, así que la nube se apoya en el suelo.'))
   }
 
   if (convective) {
@@ -155,11 +156,11 @@ export function diagnoseCloud(input: CloudInputs): CloudDiagnosis {
     ) {
       return make(
         'stratocumulus',
-        'Shallow buoyant cloud is trapped beneath the inversion in moist air and spreads into a lumpy layer.',
+        L('Shallow buoyant cloud is trapped beneath the inversion in moist air and spreads into a lumpy layer.', 'Una nube baja que flota queda atrapada bajo la inversión en aire húmedo y se extiende en una capa grumosa.'),
       )
     }
     if (depthM < CLOUD_RULES.shallowCumulusDepthM) {
-      return make('cumulus', 'A shallow, buoyant cloud with a flat base at the condensation level.')
+      return make('cumulus', L('A shallow, buoyant cloud with a flat base at the condensation level.', 'Una nube baja que flota, con la base plana en el nivel de condensación.'))
     }
     if (
       depthM >= CLOUD_RULES.cumulonimbusMinDepthM &&
@@ -169,23 +170,23 @@ export function diagnoseCloud(input: CloudInputs): CloudDiagnosis {
       return make(
         'cumulonimbus',
         anvil
-          ? 'Deep buoyant cloud reaching the stable air near the tropopause, where it spreads into an anvil.'
-          : 'Deep buoyant cloud whose top is far colder than freezing, where ice can form.',
+          ? L('Deep buoyant cloud reaching the stable air near the tropopause, where it spreads into an anvil.', 'Una nube profunda que flota y llega al aire estable cerca de la tropopausa, donde se extiende en forma de yunque.')
+          : L('Deep buoyant cloud whose top is far colder than freezing, where ice can form.', 'Una nube profunda que flota, con la cima mucho más fría que el punto de congelación, donde puede formarse hielo.'),
         anvil,
       )
     }
-    return make('towering-cumulus', 'Buoyancy continues well above the cloud base, building a tall tower.')
+    return make('towering-cumulus', L('Buoyancy continues well above the cloud base, building a tall tower.', 'La flotación sigue muy por encima de la base de la nube y construye una torre alta.'))
   }
 
   // Not buoyant: the cloud exists only because the air is being lifted.
   if (baseM >= CLOUD_RULES.midCloudBaseMaxM) {
-    return make('cirrostratus', 'Stable air lifted to saturation at high, very cold levels forms a thin layer.')
+    return make('cirrostratus', L('Stable air lifted to saturation at high, very cold levels forms a thin layer.', 'El aire estable elevado hasta saturarse en niveles altos y muy fríos forma una capa delgada.'))
   }
   if (baseM >= CLOUD_RULES.lowCloudBaseMaxM) {
-    return make('altostratus', 'Stable air lifted to saturation at middle levels forms a layer.')
+    return make('altostratus', L('Stable air lifted to saturation at middle levels forms a layer.', 'El aire estable elevado hasta saturarse en niveles medios forma una capa.'))
   }
   if (depthM >= CLOUD_RULES.deepLayerDepthM) {
-    return make('nimbostratus', 'Stable air forced upward through a deep layer forms thick layered cloud.')
+    return make('nimbostratus', L('Stable air forced upward through a deep layer forms thick layered cloud.', 'El aire estable empujado hacia arriba a través de una capa profunda forma una nube gruesa en capas.'))
   }
-  return make('stratus', 'Stable air lifted to saturation spreads out as a flat, featureless layer.')
+  return make('stratus', L('Stable air lifted to saturation spreads out as a flat, featureless layer.', 'El aire estable elevado hasta saturarse se extiende en una capa plana y uniforme.'))
 }

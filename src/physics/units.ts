@@ -1,3 +1,4 @@
+import { lang } from '../i18n'
 /** Unit conversions. Canonical internal units: °C, hPa, metres, knots. */
 
 export const cToF = (c: number): number => (c * 9) / 5 + 32
@@ -32,5 +33,7 @@ const COMPASS = [
 /** 16-point compass name for a direction in degrees (meteorological "from"). */
 export function compassPoint(deg: number): string {
   const d = ((deg % 360) + 360) % 360
-  return COMPASS[Math.round(d / 22.5) % 16]
+  const p = COMPASS[Math.round(d / 22.5) % 16]
+  // Spanish writes west as O (oeste).
+  return lang === 'es' ? p.replace(/W/g, 'O') : p
 }
