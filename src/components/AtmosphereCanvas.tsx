@@ -19,6 +19,7 @@ import { NEUTRAL_BAND_C } from '../physics/parcel'
 import { mToFt } from '../physics/units'
 import { fmtAlt, fmtPercent, fmtTemp, fmtTempDelta, fmtWind, type UnitSystem, type WindUnit } from '../ui/format'
 import { windAt } from '../ui/wind'
+import { L } from '../i18n'
 
 interface Props {
   model: ModelResult
@@ -631,8 +632,8 @@ export function AtmosphereCanvas(props: Props) {
         ctx.lineCap = 'butt'
       }
       ctx.restore()
-      text('Gulf of Mexico', padL + plotW * 0.27, height - 11, { color: '#e0f2fe', size: narrow ? 10 : 11.5, align: 'center' })
-      text('Galveston coast', padL + plotW * 0.76, height - 11, { color: '#fffbeb', size: narrow ? 10 : 11.5, align: 'center' })
+      text(L('Gulf of Mexico', 'Golfo de México'), padL + plotW * 0.27, height - 11, { color: '#e0f2fe', size: narrow ? 10 : 11.5, align: 'center' })
+      text(L('Galveston coast', 'Costa de Galveston'), padL + plotW * 0.76, height - 11, { color: '#fffbeb', size: narrow ? 10 : 11.5, align: 'center' })
 
       // ---------- Cloud ----------
       const cx = padL + plotW * 0.6
@@ -897,7 +898,7 @@ export function AtmosphereCanvas(props: Props) {
       if (hud.has('cloudForm') && smooth.alpha > 0.6 && cloud.type !== 'none' && cloud.type !== 'fog' && cloud.depthM > 150) {
         // Worded from the average through the whole cloud, the same number that sets its width.
         const m = cloud.meanExcessC
-        const note = m > 0.8 ? 'Buoyant: heaps upward' : m > -0.3 ? 'Barely buoyant: a low, broad heap' : 'Not buoyant: spreads into a flat layer'
+        const note = m > 0.8 ? L('Buoyant: heaps upward', 'Flota: se amontona hacia arriba') : m > -0.3 ? L('Barely buoyant: a low, broad heap', 'Apenas flota: un montón bajo y ancho') : L('Not buoyant: spreads into a flat layer', 'No flota: se extiende en una capa plana')
         text(note, cx, Math.max(padT + 34, yOf(smooth.topM) - 46), { align: 'center', size: narrow ? 10 : 11.5, weight: 600, color: m > -0.3 ? '#fed7aa' : '#bfdbfe' })
       }
 
@@ -905,16 +906,16 @@ export function AtmosphereCanvas(props: Props) {
       interface LevelLine { zM: number; label: string; color: string; dash: number[] }
       const lines: LevelLine[] = []
       if (hud.has('lcl') && model.lclM !== null && model.lclM > 30 && model.lclM < zMax) {
-        lines.push({ zM: model.lclM, label: `Cloud base ${fmtAlt(model.lclM, units)}`, color: '#ffffff', dash: [6, 4] })
+        lines.push({ zM: model.lclM, label: L(`Cloud base ${fmtAlt(model.lclM, units)}`, `Base de la nube ${fmtAlt(model.lclM, units)}`), color: '#ffffff', dash: [6, 4] })
       }
       if (hud.has('freezing') && model.freezingLevelM !== null && model.freezingLevelM < zMax) {
-        lines.push({ zM: model.freezingLevelM, label: `Freezing level ${fmtAlt(model.freezingLevelM, units)}`, color: '#a5f3fc', dash: [2, 4] })
+        lines.push({ zM: model.freezingLevelM, label: L(`Freezing level ${fmtAlt(model.freezingLevelM, units)}`, `Nivel de congelación ${fmtAlt(model.freezingLevelM, units)}`), color: '#a5f3fc', dash: [2, 4] })
       }
       if (hud.has('tropopause') && model.tropopauseM < zMax) {
-        lines.push({ zM: model.tropopauseM, label: `Tropopause ${fmtAlt(model.tropopauseM, units)}`, color: '#ddd6fe', dash: [10, 4, 2, 4] })
+        lines.push({ zM: model.tropopauseM, label: L(`Tropopause ${fmtAlt(model.tropopauseM, units)}`, `Tropopausa ${fmtAlt(model.tropopauseM, units)}`), color: '#ddd6fe', dash: [10, 4, 2, 4] })
       }
       if (inv && inv.baseM < zMax) {
-        lines.push({ zM: inv.baseM + inv.thicknessM, label: `Inversion: ${fmtTempDelta(inv.strengthC, units)} warmer above ${fmtAlt(inv.baseM, units)}`, color: '#fed7aa', dash: [] })
+        lines.push({ zM: inv.baseM + inv.thicknessM, label: L(`Inversion: ${fmtTempDelta(inv.strengthC, units)} warmer above ${fmtAlt(inv.baseM, units)}`, `Inversión: ${fmtTempDelta(inv.strengthC, units)} más cálido sobre ${fmtAlt(inv.baseM, units)}`), color: '#fed7aa', dash: [] })
       }
       lines.sort((a, b) => a.zM - b.zM)
       let lastLabelY = Infinity
@@ -940,7 +941,7 @@ export function AtmosphereCanvas(props: Props) {
         text(line.label, labelX, ly, { color: line.color, size: narrow ? 10 : 11, weight: 600 })
       }
       if (hud.has('tropopause') && zMax > model.tropopauseM + 2500) {
-        text('STRATOSPHERE', padL + plotW * 0.5, yOf(model.tropopauseM) - 30, { color: 'rgba(221,214,254,0.75)', size: 10, weight: 600, align: 'center' })
+        text(L('STRATOSPHERE', 'ESTRATOSFERA'), padL + plotW * 0.5, yOf(model.tropopauseM) - 30, { color: 'rgba(221,214,254,0.75)', size: 10, weight: 600, align: 'center' })
       }
 
       // ---------- Wind arrows (user-set) ----------
@@ -1017,8 +1018,8 @@ export function AtmosphereCanvas(props: Props) {
         }
         ctx.lineCap = 'butt'
       }
-      if (showWind) text('WIND', windX, padT + 9, { align: 'center', size: 9.5, weight: 700, color: 'rgba(255,255,255,0.9)' })
-      if (showWind) text('set by you', windX, padT + 20, { align: 'center', size: 8.5, color: 'rgba(255,255,255,0.8)' })
+      if (showWind) text(L('WIND', 'VIENTO'), windX, padT + 9, { align: 'center', size: 9.5, weight: 700, color: 'rgba(255,255,255,0.9)' })
+      if (showWind) text(L('set by you', 'lo eliges tú'), windX, padT + 20, { align: 'center', size: 8.5, color: 'rgba(255,255,255,0.8)' })
 
       // ---------- Parcel ----------
       const lv = parcelAt(model, parcelZM)
@@ -1220,8 +1221,8 @@ export function AtmosphereCanvas(props: Props) {
       }
 
       // Parcel read-out box.
-      const l1 = hud.has('humidity') ? `Parcel ${fmtTemp(lv.tempC, units)}  ·  RH ${fmtPercent(lv.rh)}` : `Parcel ${fmtTemp(lv.tempC, units)}`
-      const l2 = `Air here ${fmtTemp(lv.envTempC, units)}  ·  ${buoyant ? 'buoyant ↑' : heavy ? 'denser ↓' : 'neutral'}`
+      const l1 = hud.has('humidity') ? `${L('Parcel', 'Parcela')} ${fmtTemp(lv.tempC, units)}  ·  ${L('RH', 'HR')} ${fmtPercent(lv.rh)}` : `${L('Parcel', 'Parcela')} ${fmtTemp(lv.tempC, units)}`
+      const l2 = `${L('Air here', 'Aire aquí')} ${fmtTemp(lv.envTempC, units)}  ·  ${buoyant ? L('buoyant ↑', 'flota ↑') : heavy ? L('denser ↓', 'más densa ↓') : L('neutral', 'neutra')}`
       ctx.font = font(11, 600)
       const boxW = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 14
       const boxH = 34
@@ -1245,7 +1246,7 @@ export function AtmosphereCanvas(props: Props) {
       text(l1, bx + 7, by + 11, { size: 11, weight: 600, halo: false })
       text(l2, bx + 7, by + 24, { size: 10.5, color: '#cbd5e1', halo: false })
       if (s.liftMode === 'forced' && parcelZM > 20 && lv.buoyancy <= 0) {
-        text('lifted by force', cx, py + r + 30, { align: 'center', size: 9.5, color: 'rgba(255,255,255,0.95)' })
+        text(L('lifted by force', 'elevada a la fuerza'), cx, py + r + 30, { align: 'center', size: 9.5, color: 'rgba(255,255,255,0.95)' })
       }
 
       // Vignette: darker corners pull the eye into the scene.

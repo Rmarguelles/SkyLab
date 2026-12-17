@@ -19,6 +19,7 @@
 import { G, KELVIN, RD } from './constants'
 import { relativeHumidity, lclBolton } from './moisture'
 import { clamp, msToKt } from './units'
+import { L } from '../i18n'
 
 /** Earth's rotation rate, rad/s. */
 export const EARTH_OMEGA = 7.2921e-5
@@ -271,11 +272,11 @@ export function coldFrontState(hours: number, strength: number): FrontState {
   const dewPointC = 21 - 5 * s * cooled
   let phase: FrontPhase
   let sky: string
-  if (t < -8) { phase = 'far-ahead'; sky = 'Thin high cloud spreading in; fair-weather cumulus below' }
-  else if (t < -1.5) { phase = 'approaching'; sky = 'Cloud thickening and lowering; cumulus growing taller' }
-  else if (t < 0.5) { phase = 'frontal-band'; sky = 'Dark line of towering cumulus and thunderstorms; heavy showers' }
-  else if (t < 4) { phase = 'just-behind'; sky = 'Rain ending; broken low cloud racing from the north-west' }
-  else { phase = 'well-behind'; sky = 'Clear, dry and sharply visible; a few flat cumulus' }
+  if (t < -8) { phase = 'far-ahead'; sky = L('Thin high cloud spreading in; fair-weather cumulus below', 'Nubes altas y delgadas que se extienden; cúmulos de buen tiempo abajo') }
+  else if (t < -1.5) { phase = 'approaching'; sky = L('Cloud thickening and lowering; cumulus growing taller', 'Las nubes se espesan y bajan; los cúmulos crecen más altos') }
+  else if (t < 0.5) { phase = 'frontal-band'; sky = L('Dark line of towering cumulus and thunderstorms; heavy showers', 'Línea oscura de cúmulos altísimos y tormentas eléctricas; chubascos fuertes') }
+  else if (t < 4) { phase = 'just-behind'; sky = L('Rain ending; broken low cloud racing from the north-west', 'La lluvia termina; nubes bajas fragmentadas que corren desde el noroeste') }
+  else { phase = 'well-behind'; sky = L('Clear, dry and sharply visible; a few flat cumulus', 'Despejado, seco y con gran visibilidad; algunos cúmulos planos') }
   return { phase, pressureHpa, wind, tempC, dewPointC, sky }
 }
 

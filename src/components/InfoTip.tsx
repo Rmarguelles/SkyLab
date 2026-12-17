@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { L } from '../i18n'
 
 const WIDTH = 260
 const MARGIN = 8
@@ -55,7 +56,7 @@ export function InfoTip({ text }: { text: string; align?: 'left' | 'right' }) {
         ref={button}
         type="button"
         aria-describedby={open ? id : undefined}
-        aria-label="What is this?"
+        aria-label={L('What is this?', '¿Qué es esto?')}
         aria-expanded={open}
         onMouseEnter={() => setOpen(true)}
         onMouseLeave={() => setOpen(false)}
